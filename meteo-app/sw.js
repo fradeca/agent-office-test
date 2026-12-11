@@ -7,7 +7,7 @@
  *  - API meteo (Open-Meteo, BigDataCloud): network-first, fallback cache
  * Per rilasciare aggiornamenti dell'app: incrementa la versione qui sotto.
  */
-const APP_CACHE = "meteo-avengers-app-v1";
+const APP_CACHE = "meteo-avengers-app-v2";
 const API_CACHE = "meteo-avengers-api-v1";
 
 const APP_SHELL = [
@@ -16,6 +16,7 @@ const APP_SHELL = [
   "styles.css",
   "app.js",
   "manifest.webmanifest",
+  "icons/apple-touch-icon.png",
   "icons/icon-192.png",
   "icons/icon-512.png",
   "icons/icon-maskable-512.png",

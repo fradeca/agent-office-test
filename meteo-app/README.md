@@ -49,7 +49,10 @@ npx serve meteo-app
 L'app è anche una **PWA installabile**: servita in `https://` (o su
 `http://localhost`), Chrome/Edge/Android offrono di installarla
 (icona "Installa app" nella barra degli indirizzi, o voce di menu
-*Installa / Aggiungi a schermata Home*). Si avvia in finestra autonoma
+*Installa / Aggiungi a schermata Home*). Su **iPhone** si installa solo
+da **Safari**: pulsante Condividi → *Aggiungi alla schermata Home*
+(l'icona è `icons/apple-touch-icon.png`, 180×180; iOS non mostra un
+prompt automatico). Si avvia in finestra autonoma
 (`display: standalone`) con la propria icona e funziona **offline**
 per l'ultimo contenuto caricato.
 
