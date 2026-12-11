@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="DinoPedia: schede illustrate dei dinosauri più famosi, con descrizione, misure, curiosità, filtri per era e dieta e un quiz per indovinarli." />
+  <title>DinoPedia · Il mondo dei dinosauri</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🦕</text></svg>" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="bg-orbs" aria-hidden="true"><span></span><span></span><span></span></div>
+
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-emblem" aria-hidden="true">🦕</span>
+        <span class="brand-text">DINOPEDIA<small>IL MONDO DEI DINOSAURI</small></span>
+      </div>
+
+      <div class="search-wrap">
+        <label class="sr-only" for="searchInput">Cerca un dinosauro</label>
+        <span class="search-icon" aria-hidden="true">🔍</span>
+        <input id="searchInput" type="search" placeholder="Cerca un dinosauro… (es. rex, corna, piume)"
+               autocomplete="off" />
+      </div>
+
+      <label class="sort-wrap">
+        <span class="sr-only">Ordina dinosauri</span>
+        <span aria-hidden="true">↕️</span>
+        <select id="sortSelect" aria-label="Ordina dinosauri">
+          <option value="name">Nome A–Z</option>
+          <option value="length-desc">Più lungo</option>
+          <option value="weight-desc">Più pesante</option>
+          <option value="era">Era (dai più antichi)</option>
+        </select>
+      </label>
+    </header>
+
+    <section class="hero card">
+      <div class="hero-text">
+        <p class="kicker">🦖 252–66 milioni di anni fa</p>
+        <h1>I padroni del mondo,<br /> prima che arrivassimo noi.</h1>
+        <p class="lead">
+          Scopri i dinosauri più famosi della storia: dal temibile Tirannosauro
+          all'enorme Argentinosauro. Schede con descrizione, misure reali,
+          dove vivevano e curiosità incredibili — e alla fine, un quiz per
+          metterti alla prova!
+        </p>
+        <div class="hero-stats" aria-label="Statistiche">
+          <span><strong id="statTotal">13</strong> dinosauri</span>
+          <span><strong>3</strong> ere geologiche</span>
+          <span><strong>165</strong> milioni di anni di regno</span>
+        </div>
+      </div>
+      <div class="hero-art" aria-hidden="true">
+        <span class="hero-dino">🦖</span>
+        <span class="hero-dino small">🦕</span>
+      </div>
+    </section>
+
+    <section class="timeline" aria-label="Le tre ere dei dinosauri">
+      <button type="button" class="era-card triassico" data-era="triassico">
+        <span class="era-name">🌋 Triassico</span>
+        <span class="era-years">252–201 milioni di anni fa</span>
+        <span class="era-desc">Cominciano i dinosauri: piccoli, veloci e appena apparsi.</span>
+      </button>
+      <button type="button" class="era-card giurassico" data-era="giurassico">
+        <span class="era-name">🌴 Giurassico</span>
+        <span class="era-years">201–145 milioni di anni fa</span>
+        <span class="era-desc">L'era dei giganti dal collo lungo e dei grandi predatori.</span>
+      </button>
+      <button type="button" class="era-card cretaceo" data-era="cretaceo">
+        <span class="era-name">☄️ Cretaceo</span>
+        <span class="era-years">145–66 milioni di anni fa</span>
+        <span class="era-desc">Il regno dei tiranni con le corna… fino alla fine di tutto.</span>
+      </button>
+    </section>
+
+    <nav class="filters" aria-label="Filtri">
+      <div class="filter-group" role="group" aria-label="Filtra per era">
+        <button type="button" class="chip active" data-filter-group="era" data-filter-value="all">Tutte le ere</button>
+        <button type="button" class="chip" data-filter-group="era" data-filter-value="triassico">🌋 Triassico <span class="chip-count" data-count-era="triassico"></span></button>
+        <button type="button" class="chip" data-filter-group="era" data-filter-value="giurassico">🌴 Giurassico <span class="chip-count" data-count-era="giurassico"></span></button>
+        <button type="button" class="chip" data-filter-group="era" data-filter-value="cretaceo">☄️ Cretaceo <span class="chip-count" data-count-era="cretaceo"></span></button>
+      </div>
+      <div class="filter-group" role="group" aria-label="Filtra per dieta">
+        <button type="button" class="chip active" data-filter-group="diet" data-filter-value="all">Tutte le diete</button>
+        <button type="button" class="chip" data-filter-group="diet" data-filter-value="carnivoro">🥩 Carnivori <span class="chip-count" data-count-diet="carnivoro"></span></button>
+        <button type="button" class="chip" data-filter-group="diet" data-filter-value="erbivoro">🌿 Erbivori <span class="chip-count" data-count-diet="erbivoro"></span></button>
+        <button type="button" class="chip" data-filter-group="diet" data-filter-value="onnivoro">🍽️ Onnivori <span class="chip-count" data-count-diet="onnivoro"></span></button>
+        <button type="button" class="chip fav-toggle" id="favToggle" aria-pressed="false">⭐ Solo preferiti <span class="chip-count" id="favCount">0</span></button>
+      </div>
+    </nav>
+
+    <p id="resultCount" class="result-count" role="status" aria-live="polite"></p>
+
+    <main>
+      <section id="dinoGrid" class="grid" aria-label="Elenco dei dinosauri"></section>
+      <div id="emptyState" class="empty card" hidden>
+        <span class="empty-emoji" aria-hidden="true">🦕💨</span>
+        <h2>Nessun dinosauro trovato!</h2>
+        <p>Prova a cambiare ricerca o filtri: forse si è estinto… per davvero!</p>
+        <button type="button" id="resetBtn" class="btn-primary">Mostra tutti i dinosauri</button>
+      </div>
+    </main>
+
+    <section class="card quiz" aria-labelledby="quizTitle">
+      <div class="quiz-head">
+        <div>
+          <p class="kicker">🧠 Quiz</p>
+          <h2 id="quizTitle">Indovina il dinosauro!</h2>
+          <p class="quiz-sub">Leggi la descrizione e scegli il nome giusto.</p>
+        </div>
+        <div class="quiz-score" aria-live="polite">
+          <span>Punti <strong id="quizScore">0</strong></span>
+          <span>Domanda <strong id="quizRound">–</strong></span>
+        </div>
+      </div>
+      <blockquote id="quizClue" class="quiz-clue">—</blockquote>
+      <p id="quizMeta" class="quiz-meta"></p>
+      <div id="quizOptions" class="quiz-options"></div>
+      <p id="quizFeedback" class="quiz-feedback" role="status" aria-live="polite"></p>
+      <button type="button" id="quizNextBtn" class="btn-primary" hidden>Prossima domanda →</button>
+    </section>
+
+    <footer class="footer">
+      Misure indicative basate sulle stime paleontologiche più recenti · DinoPedia è un progetto divulgativo<br />
+      <span class="disclaimer">I dinosauri sono animali estinti da 66 milioni di anni: nessun T. rex è stato maltrattato per creare questa app.</span>
+    </footer>
+  </div>
+
+  <dialog id="dinoModal" class="modal" aria-labelledby="modalName">
+    <button type="button" class="modal-close" id="modalClose" aria-label="Chiudi scheda">✕</button>
+    <div id="modalContent"></div>
+  </dialog>
+
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
