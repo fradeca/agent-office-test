@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Meteo Avengers Edition: condizioni attuali, previsioni orarie e a 7 giorni con la squadra di eroi più potente della Terra." />
+  <title>Meteo · Avengers Edition</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🛡️</text></svg>" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="bg-orbs" aria-hidden="true"><span></span><span></span><span></span></div>
+  <div class="stars" aria-hidden="true"></div>
+
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <span class="a-emblem" aria-hidden="true">A</span>
+        <span class="brand-text">METEO<small>AVENGERS EDITION</small></span>
+      </div>
+
+      <div class="search-wrap">
+        <label class="sr-only" for="searchInput">Cerca una città</label>
+        <span class="search-icon" aria-hidden="true">🔍</span>
+        <input id="searchInput" type="text" placeholder="Cerca una città… (es. Roma, Milano, Tokyo)"
+               autocomplete="off" aria-autocomplete="list" aria-controls="resultsList" />
+        <button id="locateBtn" class="icon-btn" type="button" title="Usa la mia posizione" aria-label="Usa la mia posizione">📍</button>
+        <ul id="resultsList" class="results" role="listbox" hidden></ul>
+      </div>
+
+      <div class="unit-toggle" role="group" aria-label="Unità di misura">
+        <button id="unitC" class="unit active" type="button">°C</button>
+        <button id="unitF" class="unit" type="button">°F</button>
+      </div>
+    </header>
+
+    <nav class="quick-cities" aria-label="Città rapide">
+      <button type="button" class="chip" data-city="Roma">Roma</button>
+      <button type="button" class="chip" data-city="Milano">Milano</button>
+      <button type="button" class="chip" data-city="Napoli">Napoli</button>
+      <button type="button" class="chip" data-city="Torino">Torino</button>
+      <button type="button" class="chip" data-city="Firenze">Firenze</button>
+      <button type="button" class="chip" data-city="Venezia">Venezia</button>
+      <button type="button" class="chip" data-city="Bologna">Bologna</button>
+      <button type="button" class="chip" data-city="Palermo">Palermo</button>
+    </nav>
+
+    <section class="team" aria-label="La squadra Avengers">
+      <p class="team-title">🛡️ La squadra</p>
+      <div class="team-row">
+        <div class="member" data-hero="ironman" style="--hero:#e62429" title="Iron Man — genio, miliardario, playboy, filantropo… e meteorologo">
+          <span class="m-avatar">🦾</span><span class="m-name">Iron Man</span><span class="m-power">Armatura MK-85</span>
+        </div>
+        <div class="member" data-hero="cap" style="--hero:#2f6fed" title="Captain America — il Primo Vendicatore">
+          <span class="m-avatar">🛡️</span><span class="m-name">Captain America</span><span class="m-power">Scudo in vibranio</span>
+        </div>
+        <div class="member" data-hero="thor" style="--hero:#f5c518" title="Thor — Dio del Tuono di Asgard">
+          <span class="m-avatar">🔨</span><span class="m-name">Thor</span><span class="m-power">Fulmini &amp; Mjolnir</span>
+        </div>
+        <div class="member" data-hero="hulk" style="--hero:#43a047" title="Hulk — più arrabbiato che nuvoloso">
+          <span class="m-avatar">💚</span><span class="m-name">Hulk</span><span class="m-power">Forza illimitata</span>
+        </div>
+        <div class="member" data-hero="widow" style="--hero:#8e24aa" title="Black Widow — missione stealth nella nebbia">
+          <span class="m-avatar">🕷️</span><span class="m-name">Black Widow</span><span class="m-power">Spionaggio</span>
+        </div>
+        <div class="member" data-hero="hawkeye" style="--hero:#6a1b9a" title="Hawkeye — occhio di falco, mira perfetta">
+          <span class="m-avatar">🏹</span><span class="m-name">Hawkeye</span><span class="m-power">Tiro lungo</span>
+        </div>
+        <div class="member" data-hero="panther" style="--hero:#37474f" title="Black Panther — Re di Wakanda">
+          <span class="m-avatar">🐆</span><span class="m-name">Black Panther</span><span class="m-power">Wakanda per sempre</span>
+        </div>
+        <div class="member" data-hero="marvel" style="--hero:#fb8c00" title="Captain Marvel — energia fotonica binaria">
+          <span class="m-avatar">⭐</span><span class="m-name">Captain Marvel</span><span class="m-power">Energia cosmica</span>
+        </div>
+      </div>
+    </section>
+
+    <p id="statusMsg" class="status" role="status" aria-live="polite"></p>
+
+    <main id="mainContent" hidden>
+      <section class="hero card">
+        <div class="hero-left">
+          <div class="city-row">
+            <div>
+              <h1 id="cityName">—</h1>
+              <p id="cityMeta" class="city-meta">—</p>
+            </div>
+            <button id="favBtn" class="fav-btn" type="button" title="Aggiungi ai preferiti" aria-label="Aggiungi ai preferiti">☆</button>
+          </div>
+          <p id="localTime" class="local-time">—</p>
+          <div class="temp-row">
+            <span id="mainTemp" class="main-temp">--°</span>
+            <div>
+              <p id="mainCondition" class="main-condition">—</p>
+              <p id="mainRange" class="main-range">—</p>
+            </div>
+            <span id="mainIcon" class="main-icon" aria-hidden="true">🌤️</span>
+          </div>
+          <p id="feelsLike" class="feels-like">—</p>
+          <div class="meteo-hero">
+            <span id="heroBadgeIcon" class="hero-badge-icon" aria-hidden="true">🦾</span>
+            <div>
+              <p class="hero-kicker">⚡ Eroe del meteo</p>
+              <p class="hero-line"><strong id="heroName">—</strong> <span id="heroQuote">—</span></p>
+            </div>
+          </div>
+        </div>
+
+        <div class="hero-visual" aria-hidden="true">
+          <span class="reactor-ring"></span>
+          <span class="reactor-ring outer"></span>
+          <div class="hero-art" id="heroArt">🌤️</div>
+        </div>
+      </section>
+
+      <section class="stats" aria-label="Dettagli meteo">
+        <article class="stat card">
+          <p class="stat-label">💧 Umidità</p>
+          <p class="stat-value" id="statHumidity">—</p>
+          <p class="stat-sub" id="statHumiditySub">—</p>
+          <div class="meter"><span id="humidityBar"></span></div>
+        </article>
+        <article class="stat card">
+          <p class="stat-label">💨 Vento</p>
+          <p class="stat-value" id="statWind">—</p>
+          <p class="stat-sub" id="statWindSub">—</p>
+        </article>
+        <article class="stat card">
+          <p class="stat-label">🌧️ Precipitazioni</p>
+          <p class="stat-value" id="statPrecip">—</p>
+          <p class="stat-sub" id="statPrecipSub">—</p>
+        </article>
+        <article class="stat card">
+          <p class="stat-label">☀️ Indice UV (oggi)</p>
+          <p class="stat-value" id="statUv">—</p>
+          <p class="stat-sub"><span id="uvBadge" class="badge">—</span></p>
+        </article>
+        <article class="stat card">
+          <p class="stat-label">🧭 Pressione</p>
+          <p class="stat-value" id="statPressure">—</p>
+          <p class="stat-sub" id="statPressureSub">—</p>
+        </article>
+        <article class="stat card">
+          <p class="stat-label">🌅 Alba · 🌇 Tramonto</p>
+          <p class="stat-value small" id="statSun">—</p>
+          <p class="stat-sub" id="statSunSub">—</p>
+        </article>
+      </section>
+
+      <section class="card hourly-section">
+        <h2>Nelle prossime 24 ore</h2>
+        <div id="hourlyStrip" class="hourly-strip"></div>
+        <canvas id="hourlyChart" width="900" height="180" aria-label="Grafico delle temperature delle prossime 24 ore"></canvas>
+      </section>
+
+      <section class="card daily-section">
+        <h2>Previsioni a 7 giorni</h2>
+        <ul id="dailyList" class="daily-list"></ul>
+      </section>
+
+      <section class="card favorites-section" id="favoritesSection" hidden>
+        <h2>⭐ Città preferite</h2>
+        <div id="favoritesList" class="fav-list"></div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      Dati meteo: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> · Aggiornato all'ora locale della città selezionata<br />
+      <span class="disclaimer">Avengers Edition — progetto fan non ufficiale, non affiliato a Marvel.</span>
+    </footer>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
