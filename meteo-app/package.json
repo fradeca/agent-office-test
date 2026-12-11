@@ -1,0 +1,68 @@
+{
+  "name": "meteo-avengers-edition",
+  "version": "1.0.0",
+  "description": "Meteo · Avengers Edition — app desktop Electron per Windows (dati Open-Meteo)",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "pack:win": "electron-builder --win --dir",
+    "dist:win": "electron-builder --win nsis portable"
+  },
+  "author": "fradeca",
+  "license": "UNLICENSED",
+  "build": {
+    "appId": "com.fradeca.meteo.avengers",
+    "productName": "Meteo Avengers Edition",
+    "copyright": "Copyright © 2026 fradeca",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "index.html",
+      "styles.css",
+      "app.js",
+      "sw.js",
+      "manifest.webmanifest",
+      "icons/icon-192.png",
+      "icons/icon-512.png",
+      "icons/icon-maskable-512.png",
+      "main.js",
+      "preload.js",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico"
+    },
+    "portable": {
+      "artifactName": "Meteo-Avengers-${version}-Portable.${ext}"
+    },
+    "nsis": {
+      "artifactName": "Meteo-Avengers-${version}-Setup.${ext}",
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Meteo Avengers Edition"
+    }
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0"
+  }
+}

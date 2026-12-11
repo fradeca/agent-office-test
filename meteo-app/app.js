@@ -610,3 +610,15 @@ window.addEventListener("resize", () => {
 applyUnit(state.unit);
 loadPlace({ name: "Roma", ...QUICK_CITIES.Roma }, { label: "Roma" });
 renderFavorites();
+
+/* ---------- PWA: service worker (solo web, non in Electron/file://) ---------- */
+if (
+  "serviceWorker" in navigator &&
+  (window.location.protocol === "https:" || window.location.protocol === "http:")
+) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("sw.js").catch((err) => {
+      console.warn("Service worker non registrato:", err);
+    });
+  });
+}
