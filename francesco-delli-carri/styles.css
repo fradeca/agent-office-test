@@ -313,6 +313,38 @@ em{font-style:italic}
   border:1px solid currentColor;border-radius:999px;padding:.45rem 1rem;opacity:.85;
 }
 
+/* ---------- DUE VISTE (Technical / Management) ---------- */
+.views{position:relative;overflow:hidden;background:var(--ink);color:var(--cream);padding:clamp(5rem,10vw,9rem) clamp(1rem,5vw,4rem)}
+.views-inner{position:relative;z-index:2;max-width:1200px;margin:0 auto}
+.views h2{font-family:var(--serif);font-weight:900;font-size:clamp(2.4rem,6vw,4.8rem);line-height:1.04;margin-bottom:1rem}
+.views .eyebrow{color:var(--accent-2)}
+.views-sub{color:#c9c0ae;font-size:1.1rem;max-width:42rem;margin-bottom:2.2rem}
+.view-toggle{
+  display:inline-flex;flex-wrap:wrap;gap:6px;background:rgba(255,255,255,.08);
+  border:1px solid rgba(255,255,255,.18);border-radius:999px;padding:6px;margin-bottom:2.4rem;
+}
+.view-toggle button{
+  border:0;border-radius:999px;background:transparent;color:#d8d0c0;cursor:pointer;
+  font-family:var(--sans);font-weight:800;font-size:1rem;padding:.85rem 1.7rem;transition:background .25s,color .25s;
+}
+.view-toggle button:hover{color:#fff}
+.view-toggle button.active{background:var(--accent);color:#fff}
+.view-toggle button:focus-visible{outline:3px solid var(--accent-2);outline-offset:2px}
+.view-panel{display:none}
+.view-panel.active{display:block;animation:viewIn .5s ease both}
+.view-panel[hidden]{display:none!important}
+@keyframes viewIn{from{opacity:0;transform:translateY(26px)}to{opacity:1;transform:none}}
+.view-grid{display:grid;grid-template-columns:1fr 1fr;gap:1.2rem}
+.view-card{
+  background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);border-radius:18px;
+  padding:1.8rem;backdrop-filter:blur(6px);
+}
+.view-num{font-family:var(--serif);font-weight:900;font-size:1.6rem;color:var(--accent-2)}
+.view-card h3{font-family:var(--serif);font-size:clamp(1.4rem,2.6vw,2rem);margin:.5rem 0 .6rem}
+.view-card p{color:#c9c0ae;margin:0}
+.view-chips{margin-top:1rem!important;font-size:.8rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--accent-2)!important}
+@media (max-width:820px){ .view-grid{grid-template-columns:1fr} }
+
 /* ---------- MARQUEE ---------- */
 .marquee{overflow:hidden;background:var(--accent);color:#fff;padding:.95rem 0;transform:rotate(-1.2deg) scale(1.02)}
 .marquee-track{display:flex;width:max-content;font-weight:800;font-size:1.25rem;letter-spacing:.04em;will-change:transform}
@@ -382,6 +414,12 @@ a.contact-card:hover{transform:translateY(-5px);box-shadow:0 20px 44px rgba(22,2
   .manifesto-text,.hero-role,.hero-meta span,.manifesto-note,.contact-sub{color:#222!important;text-shadow:none!important}
   .hero-photo figcaption,.hero-photo figcaption span:first-child{color:#222!important}
   .skills .section-head h2{color:#000}
+  .views{background:#fff!important;color:#000!important}
+  .views h2,.views .eyebrow,.view-card h3{color:#000!important}
+  .views-sub,.view-card p{color:#333!important}
+  .view-toggle{display:none!important}
+  .view-panel{display:block!important}
+  .view-card{background:#fff!important;border-color:#bbb!important}
   body{background:#fff}
   .hero{min-height:auto;padding:1rem 0}
   .job-card{position:static;box-shadow:none;color:#000!important;background:#fff!important;min-height:0;page-break-inside:avoid}
