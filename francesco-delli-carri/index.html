@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Playfair+Display:ital,wght@0,700;0,900;1,700;1,900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=7">
+<link rel="stylesheet" href="styles.css?v=8">
 </head>
 <body>
 
@@ -191,14 +191,18 @@
 
   <!-- DUE VISTE -------------------------------------------------------- -->
   <section class="views" id="viste" aria-label="Due modalità di lettura del curriculum">
-    <span class="bg-giant" data-drift="-1" aria-hidden="true">INSIEME</span>
+    <span class="bg-giant" data-drift="-1" aria-hidden="true">VISTE</span>
     <div class="views-inner">
-      <p class="eyebrow reveal">Il mio valore aggiunto</p>
-      <h2 class="reveal">Tecnico <em>e</em> manager,<br>insieme.</h2>
-      <p class="views-sub reveal">Non devo scegliere tra tecnica e gestione: le faccio insieme. Capisco la macchina nel profondo — e allo stesso tempo coordino persone, ricambi, cliente e costi, fino a quando la produzione riparte.</p>
+      <p class="eyebrow reveal">Una particolarità</p>
+      <p class="views-sub reveal">Una particolarità potrebbe essere la possibilità di scegliere tra due modalità:</p>
 
-      <div class="view-panel reveal">
-        <h3 class="view-title">Technical View <span>la profondità tecnica</span></h3>
+      <div class="view-toggle" role="tablist" aria-label="Modalità di lettura">
+        <button type="button" id="tab-technical" role="tab" aria-selected="true" aria-controls="panel-technical" class="active">Technical View</button>
+        <button type="button" id="tab-management" role="tab" aria-selected="false" aria-controls="panel-management">Management View</button>
+      </div>
+      <noscript><style>.view-toggle{display:none}.view-panel{display:block!important}</style></noscript>
+
+      <div id="panel-technical" class="view-panel active" role="tabpanel" aria-labelledby="tab-technical">
         <div class="view-grid">
           <article class="view-card">
             <span class="view-num">01</span>
@@ -227,8 +231,7 @@
         </div>
       </div>
 
-      <div class="view-panel reveal">
-        <h3 class="view-title">Management View <span>il controllo del processo</span></h3>
+      <div id="panel-management" class="view-panel" role="tabpanel" aria-labelledby="tab-management" hidden>
         <div class="view-grid">
           <article class="view-card">
             <span class="view-num">01</span>
@@ -257,10 +260,6 @@
         </div>
       </div>
 
-      <div class="view-synthesis reveal">
-        <span class="view-synthesis-sign" aria-hidden="true">=</span>
-        <p><strong>Un unico interlocutore.</strong> Chi capisce il guasto e fa succedere tutto il resto: meno fermi macchina, pratiche chiuse, cliente seguito fino in fondo.</p>
-      </div>
     </div>
   </section>
 
@@ -336,6 +335,6 @@
   <a href="#top">Torna su ↑</a>
 </footer>
 
-<script src="app.js?v=7"></script>
+<script src="app.js?v=8"></script>
 </body>
 </html>
