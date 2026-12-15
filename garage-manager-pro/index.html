@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Garage Manager Pro — Gestione veicoli personale</title>
+<meta name="description" content="Garage Manager Pro: veicoli, manutenzione, scadenze (assicurazione, revisione, tagliando, bollo), rifornimenti, spese, documenti e statistiche.">
+<meta name="theme-color" content="#0a0e13">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Garage">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar" id="sidebar" aria-label="Navigazione principale">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">GM</div>
+      <div class="brand-text">
+        <strong>Garage Manager</strong>
+        <span>PRO · Il tuo garage</span>
+      </div>
+      <button class="icon-btn sidebar-close" id="sidebarClose" aria-label="Chiudi menu">✕</button>
+    </div>
+
+    <nav class="nav" id="mainNav">
+      <button class="nav-item active" data-view="dashboard"><span class="nav-ico" data-ico="grid"></span><span>Panoramica</span></button>
+      <button class="nav-item" data-view="veicoli"><span class="nav-ico" data-ico="car"></span><span>La mia auto</span></button>
+      <button class="nav-item" data-view="manutenzione"><span class="nav-ico" data-ico="wrench"></span><span>Manutenzione</span></button>
+      <button class="nav-item" data-view="scadenze"><span class="nav-ico" data-ico="calendar"></span><span>Scadenze</span><span class="nav-badge" id="navDeadlineBadge" hidden></span></button>
+      <button class="nav-item" data-view="rifornimenti"><span class="nav-ico" data-ico="fuel"></span><span>Rifornimenti</span></button>
+      <button class="nav-item" data-view="spese"><span class="nav-ico" data-ico="wallet"></span><span>Spese</span></button>
+      <button class="nav-item" data-view="documenti"><span class="nav-ico" data-ico="folder"></span><span>Documenti</span></button>
+      <button class="nav-item" data-view="statistiche"><span class="nav-ico" data-ico="chart"></span><span>Statistiche</span></button>
+    </nav>
+
+    <div class="sidebar-foot">
+      <div class="foot-card">
+        <strong>Garage personale</strong>
+        <p id="footSummary">—</p>
+        <div class="foot-actions">
+          <button class="btn btn-ghost btn-sm" id="exportBtn" title="Esporta backup JSON">Esporta</button>
+          <button class="btn btn-ghost btn-sm" id="importBtn" title="Importa backup JSON">Importa</button>
+          <button class="btn btn-ghost btn-sm" id="resetBtn" title="Ripristina dati demo">Demo</button>
+        </div>
+      </div>
+      <p class="foot-note">Dati salvati solo nel tuo browser (localStorage).</p>
+    </div>
+  </aside>
+  <div class="sidebar-scrim" id="sidebarScrim"></div>
+
+  <div class="main">
+    <header class="topbar">
+      <button class="icon-btn menu-btn" id="menuBtn" aria-label="Apri menu">☰</button>
+      <div class="page-head">
+        <h1 id="pageTitle">Panoramica</h1>
+        <p id="pageSub">Benvenuto nel tuo garage</p>
+      </div>
+      <div class="header-actions">
+        <div class="vehicle-chip" id="vehicleChip" title="La tua auto"><span data-ico="car"></span><span id="vehicleChipText">—</span></div>
+        <button class="icon-btn bell-btn" id="bellBtn" aria-label="Notifiche scadenze" title="Notifiche e promemoria">
+          <span data-ico="bell"></span>
+          <span class="bell-badge" id="bellBadge" hidden></span>
+        </button>
+        <button class="btn btn-ghost btn-sm hide-sm" id="notifyBtn" title="Attiva notifiche browser per le scadenze">Notifiche</button>
+        <button class="btn btn-primary" id="addBtn">+ Nuovo veicolo</button>
+      </div>
+    </header>
+
+    <main class="content" id="content" tabindex="-1"></main>
+  </div>
+</div>
+
+<div id="modalRoot"></div>
+<div id="toastRoot" class="toast-root" aria-live="polite"></div>
+<input type="file" id="importFile" accept=".json,application/json" hidden>
+
+<script src="app.js"></script>
+</body>
+</html>
