@@ -10,7 +10,7 @@ Sito personale scroll-driven (stile "pagina che scorre come un video"): apri
   skills e contatti. Ogni esperienza è una "scena" a tutto schermo: foto a
   piena pagina (stile sticky, resta ferma mentre scorri), titolo gigante del
   datore che attraversa l'immagine e testi che salgono nell'immagine.
-  Foto illustrative: robot Skypod Exotec da Wikimedia Commons, macchinari/linee
+  Foto illustrative: robot e magazzino Exotec da exotec.com, macchinari/linee
   IMA Pharma (imagroup.com) e stabilimenti Philip Morris (pmi.com — scena con
   lo stabilimento di Bologna), con credito in calce a ogni scena. Lo script di
   pubblicazione le scarica in `assets/` (gli hotlink diretti dai siti IMA/PMI

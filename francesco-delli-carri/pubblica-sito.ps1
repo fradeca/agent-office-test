@@ -8,6 +8,7 @@ $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path $PSScriptRoot -Parent
 Set-Location $repoRoot
 $url = 'https://fradeca.github.io/agent-office-test/francesco-delli-carri/'
+try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 } catch { }
 
 Write-Host '== Foto aziende: download in assets (niente hotlink) ==' -ForegroundColor Cyan
 $assetsDir = Join-Path $PSScriptRoot 'assets'
@@ -17,16 +18,24 @@ $fotoAziende = @(
   @{ File = 'ima-linea.jpg';     Url = 'https://imagroup.com/wp-content/uploads/2026/12/LYOFAST-15_Shelf-detail.jpg' },
   @{ File = 'ima-macchina-1.jpg'; Url = 'https://imagroup.com/wp-content/uploads/2025/07/FFORS27_0001_GIANT5-A96_Generale-stream-Machine.jpg' },
   @{ File = 'ima-macchina-2.jpg'; Url = 'https://imagroup.com/wp-content/uploads/2025/07/FCSEB20_0003_CPH2_Generale-stream-Machine.jpg' },
-  @{ File = 'skypod.jpg';        Url = 'https://upload.wikimedia.org/wikipedia/commons/thumb/0/06/Skypod_-_Muc.jpg/1280px-Skypod_-_Muc.jpg' },
-  @{ File = 'pmi-bologna.jpg';   Url = 'https://www.pmi.com/content/dam/pmicom/markets/italy/images/Philip%20Morris%20Manufacturing%20and%20Technology%20Bologna.png' },
-  @{ File = 'pmi-hero.jpg';      Url = 'https://www.pmi.com/content/dam/pmicom/global/images/sustainability/pmb-hero-image.png' }
+  @{ File = 'skypod.jpg';        Url = 'https://www.exotec.com/app/uploads/2025/02/Lyreco-29-690x460.jpg' },
+  @{ File = 'exotec-magazzino.jpg'; Url = 'https://www.exotec.com/app/uploads/2026/12/first-frame-homepage-1440x810.jpg' },
+  @{ File = 'pmi-bologna.jpg';   Url = 'https://www.pmi.com/content/dam/pmicom/markets/italy/images/Philip%20Morris%20Manufacturing%20and%20Technology%20Bologna.png' }
 )
 foreach ($f in $fotoAziende) {
   $dest = Join-Path $assetsDir $f.File
-  if ((Test-Path $dest) -and ((Get-Item $dest).Length -gt 10000)) { Write-Host "gia presente: $($f.File)"; continue }
+  if ((Test-Path $dest) -and ((Get-Item $dest).Length -gt 10000) -and ($f.File -notin @('skypod.jpg', 'exotec-magazzino.jpg'))) { Write-Host "gia presente: $($f.File)"; continue }
   Write-Host "Scarico $($f.File) ..."
-  try { Invoke-WebRequest -Uri $f.Url -OutFile $dest -UserAgent 'Mozilla/5.0' -TimeoutSec 60 }
-  catch { Write-Host "ERRORE download $($f.File): $_" -ForegroundColor Yellow }
+  try {
+    Invoke-WebRequest -Uri $f.Url -OutFile $dest -UserAgent 'Mozilla/5.0' -TimeoutSec 60
+  } catch {
+    Write-Host "Primo tentativo fallito per $($f.File), riprovo con curl..."
+    curl.exe -L --fail -A 'Mozilla/5.0' -o $dest $f.Url
+    if ($LASTEXITCODE -ne 0) { Remove-Item $dest -ErrorAction SilentlyContinue }
+  }
+  if (-not (Test-Path $dest) -or ((Get-Item $dest).Length -le 10000)) {
+    Write-Host "ERRORE download $($f.File)" -ForegroundColor Yellow
+  }
 }
 
 Write-Host '== 1/5 Ritaglio foto personale ==' -ForegroundColor Cyan
