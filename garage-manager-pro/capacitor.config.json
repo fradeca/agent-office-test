@@ -1,0 +1,12 @@
+{
+  "appId": "com.fradeca.garagemanager",
+  "appName": "Garage Manager",
+  "webDir": "www",
+  "server": {
+    "iosScheme": "capacitor"
+  },
+  "ios": {
+    "contentInset": "always",
+    "allowsLinkPreview": false
+  }
+}

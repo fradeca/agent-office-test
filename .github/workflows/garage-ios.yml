@@ -1,0 +1,64 @@
+name: Garage Manager iOS (IPA)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "garage-manager-pro/**"
+      - ".github/workflows/garage-ios.yml"
+      - "!garage-manager-pro/README.md"
+
+permissions:
+  contents: write
+
+jobs:
+  build-ipa:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install Capacitor dependencies
+        working-directory: garage-manager-pro
+        run: npm install
+
+      - name: Prepare web assets (www) and sync iOS
+        working-directory: garage-manager-pro
+        run: |
+          node scripts/prepare-www.js
+          npx cap sync ios
+
+      - name: Install CocoaPods dependencies
+        working-directory: garage-manager-pro/ios/App
+        run: |
+          which pod || sudo gem install cocoapods
+          pod install
+
+      - name: Build unsigned IPA
+        working-directory: garage-manager-pro
+        run: |
+          xcodebuild -workspace ios/App/App.xcworkspace -scheme App -configuration Release -sdk iphoneos -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/App.app Payload/
+          zip -qry GarageManagerPro.ipa Payload
+          ls -lh GarageManagerPro.ipa
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: GarageManagerPro-IPA
+          path: garage-manager-pro/GarageManagerPro.ipa
+          if-no-files-found: error
+
+      - name: Publish IPA as pre-release (manual runs only)
+        if: github.event_name == 'workflow_dispatch'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ios-${{ github.run_number }}
+          name: Garage Manager Pro iOS (build ${{ github.run_number }})
+          prerelease: true
+          files: garage-manager-pro/GarageManagerPro.ipa
