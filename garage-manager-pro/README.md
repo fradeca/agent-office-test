@@ -32,6 +32,18 @@ Al primo avvio viene caricato un **garage demo con una Fiat Bravo grigia** (con 
 - **Esporta** scarica un backup JSON completo; **Importa** lo ripristina su un altro browser/dispositivo.
 - Pensata per **una sola auto**: in alto vedi sempre la tua (chip con modello e targa); manutenzione, rifornimenti, spese, documenti e statistiche sono tutti riferiti a lei.
 
+## 📱 iPhone (app PWA)
+
+L'app è pubblicata come **PWA** su GitHub Pages: **https://fradeca.github.io/agent-office-test/garage-manager-pro/**
+
+1. Apri l'URL in **Safari** sull'iPhone
+2. Tocca **Condividi → Aggiungi a Home** (icona con la Bravo, nome "Garage")
+3. Aprila dall'icona: si apre a schermo intero come una vera app e funziona anche **offline** dopo il primo caricamento
+
+**Dati**: i dati sul telefono sono separati da quelli del PC (restano nel browser del telefono). Per portare la tua auto sul telefono: sul PC premi **Esporta** (backup JSON), inviatelo sul telefono (AirDrop/email/iCloud Drive) e in app premi **Importa**. Da lì in poi registra diesel/spese direttamente dal telefono.
+
+Aggiornamenti: ad ogni nuova versione pubblicata su GitHub l'app si aggiorna da sola (service worker `sw.js`, `CACHE_VERSION`).
+
 ## 🛠️ Tecnologia
 HTML/CSS/JS vanilla in tre file (`index.html`, `styles.css`, `app.js`), grafici CSS puri, icone SVG inline. Nessuna build necessaria.
 
