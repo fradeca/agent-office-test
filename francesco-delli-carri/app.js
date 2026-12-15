@@ -8,40 +8,6 @@
   var yearEl = document.getElementById("year");
   if (yearEl) yearEl.textContent = String(new Date().getFullYear());
 
-  /* Due viste (Technical / Management): attiva anche con movimento ridotto,
-     perché è un contenuto, non un'animazione. */
-  (function initViews() {
-    var tabs = {
-      technical: document.getElementById("tab-technical"),
-      management: document.getElementById("tab-management")
-    };
-    var panels = {
-      technical: document.getElementById("panel-technical"),
-      management: document.getElementById("panel-management")
-    };
-    if (!tabs.technical || !tabs.management || !panels.technical || !panels.management) return;
-    function selectView(name) {
-      Object.keys(tabs).forEach(function (key) {
-        var on = key === name;
-        tabs[key].classList.toggle("active", on);
-        tabs[key].setAttribute("aria-selected", on ? "true" : "false");
-        panels[key].classList.toggle("active", on);
-        panels[key].hidden = !on;
-      });
-    }
-    tabs.technical.addEventListener("click", function () { selectView("technical"); });
-    tabs.management.addEventListener("click", function () { selectView("management"); });
-    [tabs.technical, tabs.management].forEach(function (tab) {
-      tab.addEventListener("keydown", function (e) {
-        if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
-        var next = tab === tabs.technical ? tabs.management : tabs.technical;
-        selectView(next === tabs.management ? "management" : "technical");
-        next.focus();
-      });
-    });
-    selectView("technical");
-  })();
-
   var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   if (reduced) {
     document.documentElement.classList.add("js-noanim");
@@ -65,22 +31,6 @@
     revealEls.forEach(function (el) { io.observe(el); });
   } else {
     revealEls.forEach(function (el) { el.classList.add("inview"); });
-  }
-
-  /* --- Manifesto: parole che si "accendono" con lo scroll ----------- */
-  var manifesto = document.getElementById("manifestoText");
-  var words = [];
-  if (manifesto) {
-    var parts = manifesto.textContent.trim().split(/\s+/);
-    manifesto.textContent = "";
-    parts.forEach(function (word) {
-      var span = document.createElement("span");
-      span.className = "w";
-      span.textContent = word;
-      manifesto.appendChild(span);
-      manifesto.appendChild(document.createTextNode(" "));
-      words.push(span);
-    });
   }
 
   /* --- Elementi con animazione legata (scrub) allo scroll ----------- */
@@ -183,17 +133,6 @@
         var scale = 1.12 - hp * 0.12;
         heroPhoto.style.transform =
           "translateY(" + (hp * 36).toFixed(1) + "px) scale(" + scale.toFixed(3) + ")";
-      }
-    }
-
-    /* Manifesto: accensione progressiva parola per parola */
-    if (manifesto && words.length) {
-      var mRect = manifesto.getBoundingClientRect();
-      var mp = clamp((vh * 0.88 - mRect.top) / (mRect.height * 0.95), 0, 1);
-      var lit = mp * words.length;
-      for (var i = 0; i < words.length; i++) {
-        var w = clamp(lit - i, 0, 1);
-        words[i].style.opacity = (0.14 + w * 0.86).toFixed(2);
       }
     }
 

@@ -70,28 +70,16 @@
     <p class="scroll-cue" aria-hidden="true">Scorri <span class="scroll-cue-line"></span></p>
   </section>
 
-  <!-- MANIFESTO -------------------------------------------------------- -->
-  <section class="manifesto photo-section" aria-label="Profilo in breve">
-    <div class="bg-photo" aria-hidden="true">
-      <img data-bgshift loading="lazy" decoding="async" referrerpolicy="no-referrer"
-           src="assets/ima-flaconi.jpg" alt="">
-      <div class="bg-overlay"></div>
-    </div>
-    <span class="bg-giant" data-drift="1" aria-hidden="true">CHI&nbsp;SONO</span>
-    <div class="manifesto-inner">
-      <p class="manifesto-text" id="manifestoText">Ripristino la funzionalità delle macchine quando si fermano, analizzo le cause di guasto, coordino riparazioni e ricambi e tengo in piedi la produzione — bilanciando soddisfazione del cliente e redditività aziendale.</p>
-      <p class="manifesto-note reveal">È questo, in una frase, il lavoro che faccio dal 2023: prima sulla linea, poi sui sistemi robotizzati, oggi in assistenza post-vendita farmaceutica.</p>
-    </div>
-  </section>
+  <!-- Manifesto "Chi sono" rimosso su richiesta -->
 
   <!-- STRISCIA IMMAGINI A SCORRIMENTO ---------------------------------- -->
   <section class="strip" aria-label="Ambiti di lavoro">
     <span class="bg-giant bg-giant-dark" data-drift="-1" aria-hidden="true">AMBITI</span>
     <div class="strip-controls">
-      <p class="strip-hint">Trascina di lato, o usa le frecce, per vedere 01–04</p>
+      <p class="strip-hint">Trascina di lato, o usa le frecce, per vedere 01–03</p>
       <div class="strip-buttons">
         <button type="button" id="stripPrev" aria-label="Pannello precedente">‹</button>
-        <span id="stripCounter" aria-live="polite">01 / 04</span>
+        <span id="stripCounter" aria-live="polite">01 / 03</span>
         <button type="button" id="stripNext" aria-label="Pannello successivo">›</button>
       </div>
     </div>
@@ -123,14 +111,6 @@
         <p>Gestione e monitoraggio di linee di produzione ad alta velocità in Philip Morris International.</p>
       </article>
 
-      <article class="panel panel-photo">
-        <div class="photo-frame strip-photo-frame">
-          <img src="assets/foto-francesco.jpg" alt="Francesco Delli Carri" width="900" height="1000"
-               onerror="this.onerror=null;this.src='../.agent-office/drops/fd27ee043454/bc0305e2-image.png';this.parentElement.classList.add('shot-crop');">
-        </div>
-        <h2>La persona</h2>
-        <p>Dietro ogni intervento c'è una squadra: la coordino, anche a distanza e in team internazionali.</p>
-      </article>
     </div>
   </section>
 
@@ -211,74 +191,75 @@
 
   <!-- DUE VISTE -------------------------------------------------------- -->
   <section class="views" id="viste" aria-label="Due modalità di lettura del curriculum">
-    <span class="bg-giant" data-drift="-1" aria-hidden="true">VISTE</span>
+    <span class="bg-giant" data-drift="-1" aria-hidden="true">INSIEME</span>
     <div class="views-inner">
-      <p class="eyebrow reveal">Una particolarità</p>
-      <h2 class="reveal">Scegli come leggere<br><em>il mio percorso.</em></h2>
-      <p class="views-sub reveal">Una particolarità potrebbe essere la possibilità di scegliere tra due modalità:</p>
+      <p class="eyebrow reveal">Il mio valore aggiunto</p>
+      <h2 class="reveal">Tecnico <em>e</em> manager,<br>insieme.</h2>
+      <p class="views-sub reveal">Non devo scegliere tra tecnica e gestione: le faccio insieme. Capisco la macchina nel profondo — e allo stesso tempo coordino persone, ricambi, cliente e costi, fino a quando la produzione riparte.</p>
 
-      <div class="view-toggle" role="tablist" aria-label="Modalità di lettura">
-        <button type="button" id="tab-technical" role="tab" aria-selected="true" aria-controls="panel-technical" class="active">Technical View</button>
-        <button type="button" id="tab-management" role="tab" aria-selected="false" aria-controls="panel-management">Management View</button>
-      </div>
-      <noscript><style>.view-toggle{display:none}.view-panel{display:block!important}</style></noscript>
-
-      <div id="panel-technical" class="view-panel active" role="tabpanel" aria-labelledby="tab-technical">
+      <div class="view-panel reveal">
+        <h3 class="view-title">Technical View <span>la profondità tecnica</span></h3>
         <div class="view-grid">
           <article class="view-card">
             <span class="view-num">01</span>
             <h3>Automazione</h3>
-            <p>Linee di produzione automatizzate ad alta velocità, sistemi robotizzati per logistica e intralogistica e macchine farmaceutiche in assistenza post-vendita.</p>
+            <p>Linee automatiche ad alta velocità, robot per la logistica e macchine farmaceutiche: le conosco dal vivo, perché ci lavoro sopra ogni giorno.</p>
             <p class="view-chips">Philip Morris · Exotec · IMA Life</p>
           </article>
           <article class="view-card">
             <span class="view-num">02</span>
             <h3>PLC &amp; SCADA</h3>
-            <p>Supervisione e diagnostica dei sistemi di automazione industriale: PLC, SCADA e interfacce di linea in ambiente produttivo.</p>
+            <p>PLC, SCADA e interfacce di linea: leggo cosa sta succedendo nella macchina e distinguo un allarme vero da un falso allarme.</p>
             <p class="view-chips">PLC · SCADA · Interfacce di linea</p>
           </article>
           <article class="view-card">
             <span class="view-num">03</span>
             <h3>Troubleshooting</h3>
-            <p>Analisi delle cause di guasto e identificazione delle cause radice, con soluzioni correttive e preventive. Manutenzione preventiva e correttiva su sistemi automatizzati.</p>
+            <p>Non mi fermo al sintomo: arrivo alla causa radice e chiudo il problema con una soluzione correttiva — o meglio, preventiva.</p>
             <p class="view-chips">Diagnosi guasti · Cause radice · Manutenzione</p>
           </article>
           <article class="view-card">
             <span class="view-num">04</span>
             <h3>Competenze ingegneristiche</h3>
-            <p>Collaborazione con reparti tecnici e progettazione per analizzare i problemi e definire le soluzioni tecniche più adatte.</p>
+            <p>Parlo la stessa lingua dei reparti tecnici e della progettazione: l'analisi diventa soluzione, la soluzione diventa intervento.</p>
             <p class="view-chips">Reparti tecnici · Progettazione · Analisi</p>
           </article>
         </div>
       </div>
 
-      <div id="panel-management" class="view-panel" role="tabpanel" aria-labelledby="tab-management" hidden>
+      <div class="view-panel reveal">
+        <h3 class="view-title">Management View <span>il controllo del processo</span></h3>
         <div class="view-grid">
           <article class="view-card">
             <span class="view-num">01</span>
             <h3>Coordinamento</h3>
-            <p>Coordinamento delle attività con clienti, team tecnici coinvolti e squadre internazionali di assistenza e ingegneria.</p>
+            <p>Metto in fila le persone giuste al momento giusto: cliente, tecnici, progettazione e squadre internazionali sugli interventi.</p>
             <p class="view-chips">Team internazionali · Clienti · Reparti tecnici</p>
           </article>
           <article class="view-card">
             <span class="view-num">02</span>
             <h3>Gestione delle problematiche</h3>
-            <p>Dal ripristino delle funzionalità delle macchine minimizzando i fermi, alla definizione delle pratiche di assistenza e alla valutazione di garanzia e costi.</p>
+            <p>Ogni fermo ha un costo, e io lo tengo basso: tempi di fermo ridotti, pratiche di assistenza chiare, garanzia e costi sotto controllo.</p>
             <p class="view-chips">Post-vendita · Garanzia · Costi · Uptime</p>
           </article>
           <article class="view-card">
             <span class="view-num">03</span>
             <h3>Comunicazione con i clienti</h3>
-            <p>Assistenza tecnica a clienti internazionali e gestione delle escalation, con gestione delle richieste tramite CRM, monitoraggio attività e reportistica.</p>
+            <p>Il cliente sa sempre a che punto siamo: assistenza internazionale, escalation gestite senza panico, CRM e reportistica aggiornati.</p>
             <p class="view-chips">Customer support · Escalation · CRM</p>
           </article>
           <article class="view-card">
             <span class="view-num">04</span>
             <h3>Capacità organizzative</h3>
-            <p>Pianificazione e coordinamento degli interventi ottimizzando tempi e risorse: riparazioni, spedizioni ricambi, pratiche di assistenza e gestione dei KPI.</p>
+            <p>Pianifico interventi, ricambi e scadenze ottimizzando tempi e risorse — e misuro il risultato con i KPI.</p>
             <p class="view-chips">Pianificazione · Ricambi · KPI</p>
           </article>
         </div>
+      </div>
+
+      <div class="view-synthesis reveal">
+        <span class="view-synthesis-sign" aria-hidden="true">=</span>
+        <p><strong>Un unico interlocutore.</strong> Chi capisce il guasto e fa succedere tutto il resto: meno fermi macchina, pratiche chiuse, cliente seguito fino in fondo.</p>
       </div>
     </div>
   </section>
