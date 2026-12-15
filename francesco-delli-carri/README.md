@@ -10,15 +10,17 @@ Sito personale scroll-driven (stile "pagina che scorre come un video"): apri
   skills e contatti. Ogni esperienza è una "scena" a tutto schermo: foto a
   piena pagina (stile sticky, resta ferma mentre scorri), titolo gigante del
   datore che attraversa l'immagine e testi che salgono nell'immagine.
-  Foto illustrative caricate dall'esterno (hotlink): robot Skypod Exotec da
-  Wikimedia Commons, macchinari/linee IMA Pharma (imagroup.com) e stabilimenti
-  Philip Morris (pmi.com — scena con lo stabilimento di Bologna), con credito
-  in calce a ogni scena. Nessuna foto contiene facce di altre persone: solo
-  impianti, macchinari, robot e stabilimenti (l'unico volto è quello di
-  Francesco). Servono connessione a Internet; per la pubblicazione definitiva
-  meglio scaricarle in `assets/`. Lo stesso concept fotografico (sfondo in
-  parallasse + parola gigante che attraversa l'immagine) è usato anche in
-  hero, manifesto ("CHI SONO"), skills e contatti ("PARLIAMONE").
+  Foto illustrative: robot Skypod Exotec da Wikimedia Commons, macchinari/linee
+  IMA Pharma (imagroup.com) e stabilimenti Philip Morris (pmi.com — scena con
+  lo stabilimento di Bologna), con credito in calce a ogni scena. Lo script di
+  pubblicazione le scarica in `assets/` (gli hotlink diretti dai siti IMA/PMI
+  vengono bloccati su GitHub Pages). Nessuna foto contiene facce di altre
+  persone: solo impianti, macchinari, robot e stabilimenti (l'unico volto è
+  quello di Francesco). Lo stesso concept fotografico (sfondo in parallasse +
+  parola gigante che attraversa l'immagine) è usato anche in hero, manifesto
+  ("CHI SONO") e skills. La striscia "Ambiti" si sposta a mano (frecce,
+  trascinamento, swipe) con contatore 01–04. La sezione contatti grande è
+  stata rimossa: recapiti solo nel footer.
 - `styles.css` — layout e animazioni; include la versione di stampa.
 - `app.js` — motore di scorrimento: barra di progresso, parola gigante e foto
   dell'hero, striscia orizzontale e frase manifesto legate alla posizione di

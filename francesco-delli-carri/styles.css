@@ -196,11 +196,26 @@ em{font-style:italic}
   overflow:hidden;padding:3rem 0 5rem;
   background:linear-gradient(var(--cream),var(--cream-2) 18%,var(--cream-2) 82%,var(--cream));
 }
-.strip-track{
-  display:flex;gap:1.4rem;width:max-content;padding:0 clamp(1rem,5vw,4rem);
-  will-change:transform;
+.strip-controls{
+  position:relative;z-index:2;display:flex;justify-content:space-between;align-items:center;gap:1rem;
+  max-width:1400px;margin:0 auto 1.2rem;padding:0 clamp(1rem,5vw,4rem);
 }
+.strip-hint{margin:0;font-weight:700;color:var(--muted)}
+.strip-buttons{display:flex;align-items:center;gap:.7rem;font-weight:800;font-size:.95rem}
+.strip-buttons button{
+  width:52px;height:52px;border-radius:50%;border:1.5px solid var(--ink);background:var(--ink);color:var(--cream);
+  font-size:1.6rem;line-height:1;cursor:pointer;transition:background .2s,transform .2s;
+}
+.strip-buttons button:hover{background:var(--accent);border-color:var(--accent);transform:scale(1.06)}
+.strip-buttons button:focus-visible,.strip-track:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+.strip-track{
+  display:flex;gap:1.4rem;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;
+  padding:0 clamp(1rem,5vw,4rem) 1rem;cursor:grab;
+}
+.strip-track::-webkit-scrollbar{display:none}
+.strip-track.dragging{cursor:grabbing;scroll-snap-type:none}
 .panel{
+  flex:0 0 auto;scroll-snap-align:start;
   width:min(420px,82vw);min-height:430px;border-radius:20px;padding:2rem;position:relative;
   display:flex;flex-direction:column;background:#fff;border:1px solid var(--line);
   box-shadow:0 18px 44px rgba(22,20,18,.10);

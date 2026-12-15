@@ -31,7 +31,7 @@
   <section class="hero" id="hero">
     <div class="bg-photo" aria-hidden="true">
       <img data-bgshift loading="eager" decoding="async" referrerpolicy="no-referrer"
-           src="https://imagroup.com/wp-content/uploads/2025/07/FFORS27_0001_GIANT5-A96_Generale-stream-Machine.jpg" alt="">
+           src="assets/ima-macchina-1.jpg" alt="">
       <div class="bg-overlay bg-overlay-hero"></div>
     </div>
     <div class="hero-bg-word" data-hero-word aria-hidden="true">TECHNICAL&nbsp;SUPPORT</div>
@@ -74,7 +74,7 @@
   <section class="manifesto photo-section" aria-label="Profilo in breve">
     <div class="bg-photo" aria-hidden="true">
       <img data-bgshift loading="lazy" decoding="async" referrerpolicy="no-referrer"
-           src="https://imagroup.com/wp-content/uploads/2025/07/Product_L01_0748_FLACONI_Pre-stoppered-lyo-vial-and-alu-MOD-1.jpg" alt="">
+           src="assets/ima-flaconi.jpg" alt="">
       <div class="bg-overlay"></div>
     </div>
     <span class="bg-giant" data-drift="1" aria-hidden="true">CHI&nbsp;SONO</span>
@@ -87,11 +87,19 @@
   <!-- STRISCIA IMMAGINI A SCORRIMENTO ---------------------------------- -->
   <section class="strip" aria-label="Ambiti di lavoro">
     <span class="bg-giant bg-giant-dark" data-drift="-1" aria-hidden="true">AMBITI</span>
-    <div class="strip-track" data-scrub-x>
+    <div class="strip-controls">
+      <p class="strip-hint">Trascina di lato, o usa le frecce, per vedere 01–04</p>
+      <div class="strip-buttons">
+        <button type="button" id="stripPrev" aria-label="Pannello precedente">‹</button>
+        <span id="stripCounter" aria-live="polite">01 / 04</span>
+        <button type="button" id="stripNext" aria-label="Pannello successivo">›</button>
+      </div>
+    </div>
+    <div class="strip-track" id="stripTrack" tabindex="0" aria-label="Pannelli degli ambiti: scorri lateralmente">
       <article class="panel panel-pharma">
         <span class="panel-num">01</span>
         <img class="panel-img" loading="lazy" decoding="async" referrerpolicy="no-referrer"
-             src="https://imagroup.com/wp-content/uploads/2025/07/Product_L01_0748_FLACONI_Pre-stoppered-lyo-vial-and-alu-MOD-1.jpg"
+             src="assets/ima-flaconi.jpg"
              alt="Flaconi e vial su una linea farmaceutica IMA">
         <h2>Farmaceutica</h2>
         <p>Assistenza post-vendita su macchine per l'industria farmaceutica, in IMA Life.</p>
@@ -100,7 +108,7 @@
       <article class="panel panel-robot">
         <span class="panel-num">02</span>
         <img class="panel-img" loading="lazy" decoding="async" referrerpolicy="no-referrer"
-             src="https://upload.wikimedia.org/wikipedia/commons/thumb/0/06/Skypod_-_Muc.jpg/1280px-Skypod_-_Muc.jpg"
+             src="assets/skypod.jpg"
              alt="Robot Skypod Exotec">
         <h2>Robotica</h2>
         <p>Manutenzione preventiva e correttiva su sistemi robotizzati per logistica e intralogistica.</p>
@@ -109,7 +117,7 @@
       <article class="panel panel-line">
         <span class="panel-num">03</span>
         <img class="panel-img" loading="lazy" decoding="async" referrerpolicy="no-referrer"
-             src="https://www.pmi.com/content/dam/pmicom/global/images/sustainability/pmb-hero-image.png"
+             src="assets/pmi-hero.jpg"
              alt="Stabilimento Philip Morris Manufacturing and Technology Bologna">
         <h2>Linee automatizzate</h2>
         <p>Gestione e monitoraggio di linee di produzione ad alta velocità in Philip Morris International.</p>
@@ -137,7 +145,7 @@
     <article class="scene" data-scene data-dir="1" aria-label="Technical Support Engineer in IMA Life, dal 2025">
       <div class="scene-sticky">
         <img class="scene-img" data-scene-img loading="lazy" decoding="async" referrerpolicy="no-referrer"
-             src="https://imagroup.com/wp-content/uploads/2026/12/LYOFAST-15_Shelf-detail.jpg"
+             src="assets/ima-linea.jpg"
              alt="Linea farmaceutica IMA: ripiani interni di un impianto per vial">
         <div class="scene-overlay" data-scene-overlay></div>
         <span class="scene-giant" data-scene-title aria-hidden="true">IMA&nbsp;LIFE</span>
@@ -159,7 +167,7 @@
     <article class="scene" data-scene data-dir="-1" aria-label="Manutentore e Tecnico Robotico, sistemi Exotec, dal 2024 al 2025">
       <div class="scene-sticky">
         <img class="scene-img" data-scene-img loading="lazy" decoding="async" referrerpolicy="no-referrer"
-             src="https://upload.wikimedia.org/wikipedia/commons/thumb/0/06/Skypod_-_Muc.jpg/1280px-Skypod_-_Muc.jpg"
+             src="assets/skypod.jpg"
              alt="Robot Skypod Exotec in showroom">
         <div class="scene-overlay" data-scene-overlay></div>
         <span class="scene-giant" data-scene-title aria-hidden="true">EXOTEC</span>
@@ -182,7 +190,7 @@
     <article class="scene" data-scene data-dir="1" aria-label="Operatore e Tecnico di linea in Philip Morris International, dal 2023 al 2024">
       <div class="scene-sticky">
         <img class="scene-img" data-scene-img loading="lazy" decoding="async" referrerpolicy="no-referrer"
-             src="https://www.pmi.com/content/dam/pmicom/markets/italy/images/Philip%20Morris%20Manufacturing%20and%20Technology%20Bologna.png"
+             src="assets/pmi-bologna.jpg"
              alt="Stabilimento Philip Morris Manufacturing and Technology Bologna">
         <div class="scene-overlay" data-scene-overlay></div>
         <span class="scene-giant" data-scene-title aria-hidden="true">PHILIP&nbsp;MORRIS</span>
@@ -213,7 +221,7 @@
   <section class="skills photo-section" id="skills">
     <div class="bg-photo" aria-hidden="true">
       <img data-bgshift loading="lazy" decoding="async" referrerpolicy="no-referrer"
-           src="https://imagroup.com/wp-content/uploads/2025/07/FCSEB20_0003_CPH2_Generale-stream-Machine.jpg" alt="">
+           src="assets/ima-macchina-2.jpg" alt="">
       <div class="bg-overlay bg-overlay-strong"></div>
     </div>
     <span class="bg-giant" data-drift="-1" aria-hidden="true">SKILLS</span>
@@ -263,44 +271,11 @@
     </div>
   </section>
 
-  <!-- CONTATTI --------------------------------------------------------- -->
-  <section class="contact photo-section" id="contatti">
-    <div class="bg-photo" aria-hidden="true">
-      <img data-bgshift loading="lazy" decoding="async" referrerpolicy="no-referrer"
-           src="https://www.pmi.com/content/dam/pmicom/markets/italy/images/pannelli%20solari_hero%20picture.png" alt="">
-      <div class="bg-overlay bg-overlay-strong"></div>
-    </div>
-    <span class="bg-giant" data-drift="1" aria-hidden="true">PARLIAMONE</span>
-    <div class="contact-inner">
-    <p class="eyebrow reveal">Contact</p>
-    <h2 class="reveal">Hai una macchina<br><em>ferma?</em></h2>
-    <p class="contact-sub reveal">O un ruolo tecnico da coprire: scrivimi o chiamami. Rispondo da Bologna, lavoro con clienti in tutto il mondo.</p>
-
-    <div class="contact-links">
-      <a class="contact-card reveal-card" href="tel:+393317267193">
-        <span class="contact-label">Telefono</span>
-        <strong>+39 331 726 7193</strong>
-        <span class="contact-arrow" aria-hidden="true">↗</span>
-      </a>
-      <a class="contact-card reveal-card" href="mailto:francescodellicarri3@libero.it">
-        <span class="contact-label">Email</span>
-        <strong>francescodellicarri3@libero.it</strong>
-        <span class="contact-arrow" aria-hidden="true">↗</span>
-      </a>
-      <div class="contact-card contact-card-static reveal-card">
-        <span class="contact-label">Dove</span>
-        <strong>Bologna, Italia</strong>
-        <span class="contact-arrow" aria-hidden="true">◎</span>
-      </div>
-    </div>
-
-    <a class="btn btn-accent contact-big reveal" href="mailto:francescodellicarri3@libero.it">Scrivimi una email</a>
-    </div>
-  </section>
+  <!-- Contatti: solo nel footer (sezione grande rimossa su richiesta) -->
 
 </main>
 
-<footer class="site-footer">
+<footer class="site-footer" id="contatti">
   <p>© <span id="year">2026</span> Francesco Delli Carri — Technical Support Engineer</p>
   <p>Bologna · <a href="tel:+393317267193">+39 331 726 7193</a> · <a href="mailto:francescodellicarri3@libero.it">francescodellicarri3@libero.it</a></p>
   <a href="#top">Torna su ↑</a>

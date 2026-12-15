@@ -54,8 +54,7 @@
   var hero = document.getElementById("hero");
   var heroWord = document.querySelector("[data-hero-word]");
   var heroPhoto = document.querySelector("[data-hero-photo]");
-  var strip = document.querySelector(".strip");
-  var stripTrack = document.querySelector("[data-scrub-x]");
+  var stripTrackEl = document.getElementById("stripTrack");
   var marqueeTrack = document.querySelector("[data-marquee]");
   var marqueeSpanW = marqueeTrack && marqueeTrack.children[0] ? marqueeTrack.children[0].offsetWidth : 0;
 
@@ -86,6 +85,43 @@
   }
   var vhGlobal = window.innerHeight;
 
+  /* Striscia Ambiti: si sposta a mano (frecce, trascinamento col mouse,
+     swipe col dito) — la pagina non la trascina più da sola. */
+  if (stripTrackEl) {
+    var stripPrev = document.getElementById("stripPrev");
+    var stripNext = document.getElementById("stripNext");
+    var stripCounter = document.getElementById("stripCounter");
+    var stripPanels = stripTrackEl.querySelectorAll(".panel");
+    function stripStep() { return stripPanels.length ? stripPanels[0].offsetWidth + 22 : 320; }
+    function stripUpdateCounter() {
+      if (!stripCounter || !stripPanels.length) return;
+      var idx = clamp(Math.round(stripTrackEl.scrollLeft / stripStep()) + 1, 1, stripPanels.length);
+      stripCounter.textContent = (idx < 10 ? "0" : "") + idx + " / " + (stripPanels.length < 10 ? "0" : "") + stripPanels.length;
+    }
+    if (stripPrev) stripPrev.addEventListener("click", function () { stripTrackEl.scrollBy({ left: -stripStep(), behavior: "smooth" }); });
+    if (stripNext) stripNext.addEventListener("click", function () { stripTrackEl.scrollBy({ left: stripStep(), behavior: "smooth" }); });
+    stripTrackEl.addEventListener("scroll", stripUpdateCounter, { passive: true });
+    stripUpdateCounter();
+    stripTrackEl.querySelectorAll("img").forEach(function (img) { img.setAttribute("draggable", "false"); });
+
+    var dragging = false, dragStartX = 0, dragStartScroll = 0;
+    stripTrackEl.addEventListener("pointerdown", function (e) {
+      if (e.pointerType !== "mouse") return;
+      dragging = true;
+      dragStartX = e.clientX;
+      dragStartScroll = stripTrackEl.scrollLeft;
+      stripTrackEl.classList.add("dragging");
+      try { stripTrackEl.setPointerCapture(e.pointerId); } catch (err) {}
+    });
+    stripTrackEl.addEventListener("pointermove", function (e) {
+      if (!dragging) return;
+      stripTrackEl.scrollLeft = dragStartScroll - (e.clientX - dragStartX);
+    });
+    function endDrag() { dragging = false; stripTrackEl.classList.remove("dragging"); }
+    stripTrackEl.addEventListener("pointerup", endDrag);
+    stripTrackEl.addEventListener("pointercancel", endDrag);
+  }
+
   window.addEventListener("resize", function () {
     vhGlobal = window.innerHeight;
     marqueeSpanW = marqueeTrack && marqueeTrack.children[0] ? marqueeTrack.children[0].offsetWidth : 0;
@@ -114,14 +150,6 @@
         heroPhoto.style.transform =
           "translateY(" + (hp * 36).toFixed(1) + "px) scale(" + scale.toFixed(3) + ")";
       }
-    }
-
-    /* Striscia immagini: traduzione orizzontale mentre la sezione entra/esce */
-    if (strip && stripTrack) {
-      var rect = strip.getBoundingClientRect();
-      var sp = clamp((vh * 0.95 - rect.top) / (rect.height + vh * 0.7), 0, 1);
-      var maxShift = Math.max(0, stripTrack.scrollWidth - strip.clientWidth);
-      stripTrack.style.transform = "translateX(" + (-sp * maxShift * 0.96).toFixed(1) + "px)";
     }
 
     /* Manifesto: accensione progressiva parola per parola */
