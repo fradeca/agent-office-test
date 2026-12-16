@@ -1,6 +1,6 @@
 /* Massoni — service worker (cache offline dell'app).
    Cambia CACHE_VERSION quando modifichi index.html / styles.css / core.js / app.js. */
-var CACHE_VERSION = 'massoni-v2';
+var CACHE_VERSION = 'massoni-v3';
 var PRECACHE = [
   './',
   'index.html',
@@ -37,8 +37,6 @@ self.addEventListener('fetch', function (event) {
   if (req.method !== 'GET') return;
   var url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
-  var scopePath = new URL(self.registration.scope).pathname;
-  if (url.pathname.indexOf(scopePath + 'api/') === 0) return;
 
   if (req.mode === 'navigate') {
     event.respondWith(

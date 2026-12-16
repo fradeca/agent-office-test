@@ -1,4 +1,4 @@
-/* Massoni — app del gruppo (UI, salvataggio locale, sincronizzazione). */
+/* Massoni — app del gruppo (UI e salvataggio locale, tutto sul telefono). */
 (function () {
   'use strict';
 
@@ -12,7 +12,7 @@
   /* ================= Costanti ================= */
 
   const STORE_KEY = 'massoni.v1';
-  const APP_VERSION = '1.1.0';
+  const APP_VERSION = '1.2.0';
 
   const PEOPLE_DEFAULT = [
     { id: 'p1', name: 'Persona 1', color: '#fb7185' },
@@ -38,9 +38,11 @@
     chevL: SVG_OPEN + '<path d="m15 18-6-6 6-6"/></svg>',
     chevR: SVG_OPEN + '<path d="m9 18 6-6-6-6"/></svg>',
     x: SVG_OPEN + '<path d="M18 6 6 18M6 6l12 12"/></svg>',
+    check: SVG_OPEN + '<path d="M20 6 9 17l-5-5"/></svg>',
     sun: SVG_OPEN + '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>',
     sunset: SVG_OPEN + '<path d="M12 2v4M4.93 6.93l1.41 1.41M19.07 6.93l-1.41 1.41M3 17h18M6 21h12"/><path d="M7 17a5 5 0 0 1 10 0"/></svg>',
     moon: SVG_OPEN + '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>',
+    users: SVG_OPEN + '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
     briefcase: SVG_OPEN + '<rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/></svg>',
     coffee: SVG_OPEN + '<path d="M10 2v2M14 2v2M6 2v2"/><path d="M16 8a1 1 0 0 1 1 1v7a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1h11Z"/><path d="M17 10h1a3 3 0 1 1 0 6h-1"/></svg>',
     repeat: SVG_OPEN + '<path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg>',
@@ -64,8 +66,7 @@
     return {
       v: 1,
       me: null,
-      people: PEOPLE_DEFAULT.map((p) => ({ id: p.id, name: p.name, color: p.color, shifts: {}, pattern: null, updatedAt: 0 })),
-      settings: { syncUrl: '', syncOn: true, lastSyncAt: 0 }
+      people: PEOPLE_DEFAULT.map((p) => ({ id: p.id, name: p.name, color: p.color, shifts: {}, pattern: null, updatedAt: 0 }))
     };
   }
 
@@ -107,11 +108,6 @@
           if (def) Object.assign(def, normalizePerson(rp, def));
         });
       }
-      if (raw.settings && typeof raw.settings === 'object') {
-        base.settings.syncUrl = typeof raw.settings.syncUrl === 'string' ? raw.settings.syncUrl.slice(0, 300) : '';
-        base.settings.syncOn = raw.settings.syncOn !== false;
-        base.settings.lastSyncAt = Number(raw.settings.lastSyncAt) || 0;
-      }
     } catch (e) {
       console.warn('Stato locale non leggibile:', e);
     }
@@ -132,13 +128,7 @@
     gruppo: { y: now.getFullYear(), m: now.getMonth() },
     gruppoFilter: 'all',
     liberiFilter: 6,
-    sameOriginApi: false,
-    syncing: false,
-    syncError: null,
-    pendingSync: false,
-    initializing: false,
     patternDraft: null,
-    onboard: { step: 'pick', id: null },
     installPrompt: null
   };
 
@@ -170,124 +160,16 @@
     toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
   }
 
-  function fmtDateTime(ts) {
-    try {
-      return new Intl.DateTimeFormat('it-IT', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(ts));
-    } catch (e) { return new Date(ts).toLocaleString(); }
-  }
-
   function nextTs(person) { return Math.max(Date.now(), (person.updatedAt || 0) + 1); }
 
-  /* ================= API / sincronizzazione ================= */
-
-  function normalizeUrl(u) { return String(u || '').trim().replace(/\/+$/, ''); }
-
-  /* Base API: stringa vuota = stesso server dell'app; URL = server indicato; null = nessun server. */
-  function apiBase() {
-    const custom = normalizeUrl(state.settings.syncUrl);
-    if (custom) return custom;
-    if (rt.sameOriginApi) return '';
-    return null;
-  }
-
-  function syncActive() { return !!state.settings.syncOn && apiBase() !== null; }
-
-  async function fetchJson(url, opts, timeoutMs) {
-    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-    const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs || 6000) : null;
-    try {
-      const res = await fetch(url, Object.assign({ cache: 'no-store' }, opts || {}, ctrl ? { signal: ctrl.signal } : {}));
-      if (!res.ok) throw new Error('HTTP ' + res.status);
-      return await res.json();
-    } finally {
-      if (timer) clearTimeout(timer);
-    }
-  }
-
-  async function detectSameOriginApi() {
-    if (!/^https?:$/.test(location.protocol)) return false;
-    try {
-      const j = await fetchJson('./api/health', {}, 1800);
-      if (j && j.ok && j.app === 'massoni') { rt.sameOriginApi = true; return true; }
-    } catch (e) { /* non è il server di Massoni */ }
-    return false;
-  }
-
-  let pushTimer = null;
-  function scheduleSync(delay) {
-    if (!syncActive()) return;
-    if (delay > 0) {
-      clearTimeout(pushTimer);
-      pushTimer = setTimeout(() => { syncNow(); }, delay);
-      return;
-    }
-    syncNow();
-  }
-
-  async function syncNow() {
-    const base = apiBase();
-    if (!state.settings.syncOn || base === null) { updateChrome(); return; }
-    if (rt.syncing) { rt.pendingSync = true; return; }
-    rt.syncing = true;
-    rt.syncError = null;
-    updateChrome();
-    let changed = false;
-    try {
-      const j = await fetchJson(base + '/api/state', {}, 7000);
-      const remote = (j && j.people) || {};
-      for (const p of state.people) {
-        const r = remote[p.id];
-        const localTs = p.updatedAt || 0;
-        const remoteTs = r ? (Number(r.updatedAt) || 0) : -1;
-        if (r && remoteTs > localTs) {
-          Object.assign(p, normalizePerson(r, { id: p.id, name: placeholderName(p.id), color: p.color }));
-          changed = true;
-        } else if (localTs > remoteTs && localTs > 0) {
-          const saved = await fetchJson(base + '/api/people/' + p.id, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(p)
-          }, 7000);
-          if (saved && saved.person && (Number(saved.person.updatedAt) || 0) > (p.updatedAt || 0)) {
-            Object.assign(p, normalizePerson(saved.person, { id: p.id, name: p.name, color: p.color }));
-            changed = true;
-          }
-        }
-      }
-      state.settings.lastSyncAt = Date.now();
-      rt.syncError = null;
-    } catch (e) {
-      rt.syncError = e && e.name === 'AbortError' ? 'timeout' : (e && e.message ? e.message : 'errore di rete');
-    } finally {
-      rt.syncing = false;
-      saveState();
-      updateChrome();
-      if (changed) safeRender();
-      else if (rt.tab === 'profilo' && !rt.initializing) render();
-      if (rt.pendingSync) { rt.pendingSync = false; scheduleSync(60); }
-    }
-  }
+  /* ================= Salvataggio locale ================= */
 
   function touchPerson(p) {
     p.updatedAt = nextTs(p);
     saveState();
-    scheduleSync(700);
   }
 
-  function safeRender() {
-    if (rt.initializing) return;
-    const ae = document.activeElement;
-    if (ae && ae.tagName === 'INPUT' && ae.closest && ae.closest('#view, #onboarding')) return;
-    renderAll();
-  }
-
-  function startPolling() {
-    setInterval(() => {
-      if (syncActive() && document.visibilityState === 'visible' && !rt.syncing) syncNow();
-    }, 15000);
-  }
-
-  /* ================= Chrome (header, tab, dot sync) ================= */
+  /* ================= Chrome (header, tab) ================= */
 
   function updateChrome() {
     const me = getMe();
@@ -298,13 +180,8 @@
     } else {
       chip.hidden = true;
     }
-    const active = syncActive();
     const sub = $('#brandSub');
-    if (active) sub.textContent = rt.syncing ? 'Sincronizzo…' : rt.syncError ? 'Sincronizzazione non raggiungibile' : 'Sincronizzato con il gruppo';
-    else sub.textContent = 'Turni del gruppo';
-    const dot = $('#syncDot');
-    dot.className = 'sync-dot ' + (!active ? 'off' : rt.syncing ? 'busy' : rt.syncError ? 'err' : 'ok');
-    dot.title = !active ? 'Solo su questo telefono' : rt.syncing ? 'Sincronizzazione in corso' : rt.syncError ? 'Errore: ' + rt.syncError : 'Collegato al gruppo';
+    if (sub) sub.textContent = 'Sul tuo telefono';
   }
 
   /* ==== PARTE 2 ==== */
@@ -371,7 +248,10 @@
       '</section>';
     }
 
-    return monthNavHtml('turni', y, m) +
+    return '<div class="who-strip">' + avatarHtml(me, 26) +
+        '<span>Turni di <b>' + esc(me.name) + '</b></span><span class="spacer"></span>' +
+        '<button class="chip-btn" type="button" data-action="go-people">' + svg('users', 'mini-ico') + 'Cambia persona</button></div>' +
+      monthNavHtml('turni', y, m) +
       '<section class="card">' + calHeadHtml() + '<div class="cal-grid">' + calHtml + '</div>' + countsHtml + '</section>' +
       patternHtml;
   }
@@ -427,7 +307,7 @@
     '</div>';
     const legend = filter === 'all'
       ? 'I numeri indicano quanti amici sono liberi (Riposo) quel giorno. Tocca un giorno per vedere chi lavora e chi riposa.'
-      : 'Turni di ' + esc(fp.name) + (fp.id === state.me ? ' (tu)' : '') + '. Tocca un giorno per il dettaglio di tutti.';
+      : 'Turni di ' + esc(fp.name) + '. Tocca un giorno per il dettaglio di tutti.';
 
     return chips +
       monthNavHtml('gruppo', y, m) +
@@ -457,7 +337,7 @@
         '<div class="pattern-title" style="margin-top:8px">' + (rangeEnd ? 'Nessun giorno con tutti e ' + total + ' liberi in programma' : 'Ancora nessun turno inserito') + '</div>' +
         '<p class="hint" style="margin-top:6px">' + (rangeEnd
           ? 'Controlla che ognuno abbia inserito i turni e il proprio ciclo automatico.'
-          : 'Chiedi agli amici di compilare i loro turni: qui vedrai i giorni liberi in comune.') + '</p>' +
+          : 'Scegli le altre persone in Profilo (o con Cambia persona) e inserisci i loro turni: qui vedrai i giorni liberi in comune.') + '</p>' +
       '</section>';
     }
 
@@ -518,49 +398,25 @@
     const me = getMe();
     if (!me) return '';
 
-    const custom = normalizeUrl(state.settings.syncUrl);
-    const active = syncActive();
-    const statusCls = !active ? '' : rt.syncing ? 'busy' : rt.syncError ? 'err' : 'ok';
-    const statusTxt = !active ? 'Solo su questo telefono' : rt.syncing ? 'Sincronizzo…' : rt.syncError ? 'Non raggiungibile' : 'Collegato';
-    const lastSync = state.settings.lastSyncAt ? 'Ultimo aggiornamento: ' + fmtDateTime(state.settings.lastSyncAt) : '';
-
-    const profileHtml = '<section class="card">' +
-      '<div class="card-head"><h2>Il tuo profilo</h2></div>' +
-      '<div class="profile-row">' + avatarHtml(me, 56) +
-        '<div><strong>' + esc(me.name) + '</strong><p>I turni che modifichi sono i tuoi.</p></div></div>' +
-      '<label class="field-label" for="nameInput">Il tuo nome</label>' +
-      '<div class="inline-form"><input id="nameInput" class="input" maxlength="40" value="' + esc(me.name) + '" placeholder="Nome" autocapitalize="words" autocomplete="off">' +
-        '<button class="btn btn-primary btn-sm" type="button" data-action="save-name">Salva</button></div>' +
-      '<p class="hint" style="margin-bottom:10px">Con questo nome ti vedono gli amici nel confronto dei turni.</p>' +
-      '<button class="btn btn-ghost btn-sm" type="button" data-action="change-profile">Cambia profilo</button>' +
+    const peopleHtml = '<section class="card">' +
+      '<div class="card-head"><h2>Le 6 persone</h2><span class="hint">tocca per selezionare</span></div>' +
+      '<p class="hint" style="margin-bottom:10px">I turni si inseriscono una persona alla volta. Scegli chi vuoi compilare o rinominare.</p>' +
+      '<div class="people-grid">' + state.people.map((p) => {
+        const active = p.id === state.me;
+        const hasData = Object.keys(p.shifts).length > 0 || !!p.pattern;
+        return '<button class="person-card' + (active ? ' active' : '') + '" type="button" data-action="switch-person" data-id="' + p.id + '" style="--c:' + esc(p.color) + '" aria-pressed="' + (active ? 'true' : 'false') + '">' +
+          avatarHtml(p, 38) + '<strong>' + esc(p.name) + '</strong>' +
+          '<span class="person-status">' + (active ? 'Selezionata' : hasData ? 'Turni inseriti' : 'Da compilare') + '</span></button>';
+      }).join('') + '</div>' +
     '</section>';
 
-    let syncHtml = '<section class="card">' +
-      '<div class="card-head"><h2>Sincronizzazione gruppo</h2><span class="status-pill ' + statusCls + '"><span class="dot"></span>' + statusTxt + '</span></div>' +
-      '<div class="sync-status">' + (lastSync ? '<span>' + esc(lastSync) + '</span>' : '') +
-        (rt.syncError && active ? '<span>Errore: ' + esc(rt.syncError) + '</span>' : '') + '</div>';
-
-    if (custom) {
-      syncHtml += '<label class="toggle-row"><span>Sincronizza con il gruppo</span><span class="switch"><input type="checkbox" id="syncToggle"' + (state.settings.syncOn ? ' checked' : '') + '><i></i></span></label>' +
-        '<p class="hint" style="margin-bottom:10px">Server: <b style="color:#e2e8f0">' + esc(custom) + '</b></p>' +
-        '<div class="btn-row">' +
-          '<button class="btn btn-ghost btn-sm" type="button" data-action="sync-now">' + svg('refresh') + 'Sincronizza ora</button>' +
-          '<button class="btn btn-ghost btn-sm" type="button" data-action="sync-disconnect">Scollega</button>' +
-        '</div>';
-    } else if (rt.sameOriginApi) {
-      syncHtml += '<label class="toggle-row"><span>Sincronizza con il gruppo</span><span class="switch"><input type="checkbox" id="syncToggle"' + (state.settings.syncOn ? ' checked' : '') + '><i></i></span></label>' +
-        '<p class="hint">Stai usando l\'app dal server del gruppo: ogni modifica viene inviata agli amici e i loro turni arrivano qui automaticamente.</p>' +
-        '<div class="btn-row" style="margin-top:10px"><button class="btn btn-ghost btn-sm" type="button" data-action="sync-now">' + svg('refresh') + 'Sincronizza ora</button></div>' +
-        '<div class="invite-box" id="inviteBox"><h3>Invita gli amici</h3><p>Devono aprire questo indirizzo dal telefono, sulla stessa Wi-Fi del PC:</p>' +
-        '<div id="inviteList"><p class="hint">Cerco gli indirizzi…</p></div></div>';
-    } else {
-      syncHtml += '<p class="hint" style="margin-bottom:10px">Per vedere i turni di tutti, collegate l\'app a un server del gruppo. Il modo più semplice: un amico avvia <b style="color:#e2e8f0">avvia-server.bat</b> sul PC e voi aprite dal telefono l\'indirizzo che compare nella finestra (es. <b style="color:#e2e8f0">http://192.168.1.10:8787</b>): l\'app si collega da sola.</p>' +
-        '<label class="field-label" for="syncUrlInput">Oppure inserisci qui l\'indirizzo del server</label>' +
-        '<div class="inline-form"><input class="input" id="syncUrlInput" type="url" inputmode="url" placeholder="http://192.168.1.10:8787" value="' + esc(state.settings.syncUrl) + '" autocapitalize="off" autocomplete="off" spellcheck="false">' +
-          '<button class="btn btn-primary btn-sm" type="button" data-action="sync-connect">Collega</button></div>' +
-        '<p class="hint">Senza server i dati restano solo su questo telefono (puoi comunque esportare e importare un backup).</p>';
-    }
-    syncHtml += '</section>';
+    const nameHtml = '<section class="card">' +
+      '<div class="card-head"><h2>Nome</h2><span class="hint">persona selezionata</span></div>' +
+      '<div class="profile-row">' + avatarHtml(me, 46) +
+        '<div><strong>' + esc(me.name) + '</strong><p>Stai inserendo i turni di ' + esc(me.name) + '.</p></div></div>' +
+      '<div class="inline-form"><input id="nameInput" class="input" maxlength="40" value="' + esc(me.name) + '" placeholder="Nome" autocapitalize="words" autocomplete="off" aria-label="Nome della persona selezionata">' +
+        '<button class="btn btn-primary btn-sm" type="button" data-action="save-name">Salva</button></div>' +
+    '</section>';
 
     let standalone = false;
     try { standalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true; } catch (e) { /* ignora */ }
@@ -578,16 +434,16 @@
 
     const backupHtml = '<section class="card">' +
       '<div class="card-head"><h2>Backup</h2></div>' +
-      '<p class="hint" style="margin-bottom:10px">Salva una copia dei turni di questo telefono o ripristinala su un altro dispositivo.</p>' +
+      '<p class="hint" style="margin-bottom:10px">I turni stanno solo su questo telefono: esporta ogni tanto una copia, oppure importala su un altro telefono.</p>' +
       '<div class="btn-row">' +
         '<button class="btn btn-ghost btn-sm" type="button" data-action="export">' + svg('download') + 'Esporta backup</button>' +
         '<button class="btn btn-ghost btn-sm" type="button" data-action="import">' + svg('upload') + 'Importa backup</button>' +
       '</div>' +
     '</section>';
 
-    const about = '<p class="about">Massoni v' + APP_VERSION + ' · I tuoi turni restano sul tuo telefono.<br>Se collegato, il server del gruppo conserva solo nomi e turni delle 6 persone.</p>';
+    const about = '<p class="about">Massoni v' + APP_VERSION + ' · Tutti i turni restano su questo telefono.<br>Nessun account, nessun server.</p>';
 
-    return profileHtml + syncHtml + installHtml + backupHtml + about;
+    return peopleHtml + nameHtml + installHtml + backupHtml + about;
   }
 
   /* ================= Rendering principale ================= */
@@ -609,7 +465,6 @@
       if (active) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
     });
     updateChrome();
-    if (rt.tab === 'profilo' && rt.sameOriginApi && me) fillInviteInfo();
   }
 
   function renderAll() {
@@ -628,43 +483,17 @@
   function renderOnboarding(focusInput) {
     const el = $('#onboarding');
     el.hidden = false;
-    const step = rt.onboard.step;
-
-    if (step === 'pick') {
-      el.innerHTML = '<div class="ob-wrap">' +
-        '<div class="ob-logo" aria-hidden="true">M</div>' +
-        '<h1>Massoni</h1>' +
-        '<p class="ob-tag">I turni del gruppo, finalmente chiari.</p>' +
-        '<h2 class="ob-q">Chi sei?</h2>' +
-        '<p class="ob-hint">Scegli il tuo posto tra i 6 amici. Ogni persona ha il suo colore.</p>' +
-        '<div class="ob-grid">' + state.people.map((p) => {
-          const taken = (p.updatedAt || 0) > 0;
-          return '<button class="ob-person' + (taken ? ' taken' : '') + '" type="button" data-action="ob-pick" data-id="' + p.id + '" style="--c:' + esc(p.color) + '">' +
-            avatarHtml(p, 52) + '<strong>' + esc(p.name) + '</strong>' +
-            '<span class="ob-status">' + (taken ? 'Profilo attivo' : 'Profilo libero') + '</span></button>';
-        }).join('') + '</div>' +
-        '<p class="ob-foot">' + (syncActive()
-          ? 'Collegato al server del gruppo: i turni sono condivisi con gli amici. Scegli un profilo libero se sei nuovo.'
-          : 'Modalità locale: i turni restano su questo telefono. Per condividerli con gli amici collegati al server del gruppo (Profilo → Sincronizzazione).') + '</p>' +
-      '</div>';
-      return;
-    }
-
-    const p = getPerson(rt.onboard.id) || state.people[0];
-    const taken = (p.updatedAt || 0) > 0;
-    const current = taken ? p.name : '';
     el.innerHTML = '<div class="ob-wrap">' +
-      '<button class="ob-back" type="button" data-action="ob-back">‹ Indietro</button>' +
-      avatarHtml(p, 72) +
-      '<h1 class="ob-name-title">Ciao!</h1>' +
-      '<p class="ob-tag">Come ti chiami? Gli amici vedranno questo nome.</p>' +
+      '<div class="ob-logo" aria-hidden="true">M</div>' +
+      '<h1>Massoni</h1>' +
+      '<p class="ob-tag">I turni del gruppo, finalmente chiari.</p>' +
+      '<h2 class="ob-q">Come ti chiami?</h2>' +
+      '<p class="ob-hint">Scrivi il tuo nome. Dopo potrai aggiungere anche i turni dei tuoi amici dalla sezione Profilo.</p>' +
       '<form class="ob-form" id="obNameForm" autocomplete="off">' +
-        '<input id="obNameInput" class="input input-lg" maxlength="40" placeholder="Il tuo nome" value="' + esc(current) + '" autocapitalize="words" enterkeyhint="done">' +
-        '<button class="btn btn-primary btn-lg" type="submit">Entra nel gruppo</button>' +
+        '<input id="obNameInput" class="input input-lg" maxlength="40" placeholder="Il tuo nome" autocapitalize="words" enterkeyhint="done">' +
+        '<button class="btn btn-primary btn-lg" type="submit">Inizia</button>' +
       '</form>' +
-      '<p class="ob-foot">' + (taken
-        ? 'Questo profilo è già attivo (' + esc(p.name) + '). Se non sei tu, torna indietro e scegli un profilo libero.'
-        : 'Profilo libero: lo stai occupando tu.') + '</p>' +
+      '<p class="ob-foot">Tutti i dati restano su questo telefono: nessun account, nessun server.</p>' +
     '</div>';
     if (focusInput) setTimeout(() => { const i = $('#obNameInput'); if (i) i.focus(); }, 80);
   }
@@ -673,8 +502,6 @@
     const el = $('#onboarding');
     if (!el.hidden) { el.hidden = true; el.innerHTML = ''; }
   }
-
-  /* ==== PARTE 3 ==== */
 
   /* ================= Sheet (pannelli dal basso) ================= */
 
@@ -698,7 +525,7 @@
         ? '<span class="shift-badge" style="--c:' + C.SHIFTS[s].color + ';--soft:' + C.SHIFTS[s].soft + '">' + svg(SHIFT_ICON[s], 'mini') + C.SHIFTS[s].label + '</span>'
         : '<span class="shift-badge none">Non inserito</span>';
       return '<div class="detail-row' + (p.id === state.me ? ' me' : '') + '">' + avatarHtml(p, 38) +
-        '<div class="detail-name">' + esc(p.name) + (p.id === state.me ? ' <span class="you">(tu)</span>' : '') + '</div>' + badge + '</div>';
+        '<div class="detail-name">' + esc(p.name) + (p.id === state.me ? ' <span class="you">(attivo)</span>' : '') + '</div>' + badge + '</div>';
     }).join('');
 
     const sub = all ? 'Tutti liberi 🎉' : sum.freeCount + ' liberi su ' + total + ' · ' + sum.working.length + ' al lavoro' + (sum.missing.length ? ' · ' + sum.missing.length + ' senza turno' : '');
@@ -707,7 +534,7 @@
       '<button class="icon-btn" type="button" data-action="sheet-close" aria-label="Chiudi">' + svg('x') + '</button></div>' +
       (all ? '<div class="allfree-banner">' + svg('sparkles') + 'Giorno libero per tutti: organizzate qualcosa!</div>' : '') +
       '<div class="detail-list">' + rows + '</div>' +
-      (state.me ? '<button class="btn btn-primary btn-block" type="button" data-action="quick-edit" data-date="' + iso + '">' + svg('calendar') + 'Modifica il mio turno</button>' : '');
+      (state.me ? '<button class="btn btn-primary btn-block" type="button" data-action="quick-edit" data-date="' + iso + '">' + svg('calendar') + 'Modifica il turno di ' + esc(firstName(getMe().name)) + '</button>' : '');
     openSheet(html);
   }
 
@@ -890,7 +717,7 @@
     toast('Ciclo rimosso: i turni restano nel calendario');
   }
 
-  /* ================= Azioni profilo / sync / backup ================= */
+  /* ================= Azioni profilo / backup ================= */
 
   function saveName() {
     const me = getMe();
@@ -905,103 +732,38 @@
     toast('Nome salvato');
   }
 
-  function changeProfile() {
-    if (!window.confirm('Cambiare profilo? I turni restano salvati.')) return;
-    state.me = null;
-    saveState();
-    rt.onboard = { step: 'pick', id: null };
-    renderAll();
-    window.scrollTo(0, 0);
-  }
-
-  async function connectSync() {
-    const inp = $('#syncUrlInput');
-    if (!inp) return;
-    let url = normalizeUrl(inp.value);
-    if (!url) { toast('Inserisci l\'indirizzo del server'); inp.focus(); return; }
-    if (!/^https?:\/\//i.test(url)) url = 'http://' + url;
-    if (location.protocol === 'https:' && /^http:\/\//i.test(url) && !/^http:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(url)) {
-      toast('Pagina HTTPS: il server deve essere HTTPS. Apri direttamente ' + url + ' dal telefono.');
-      return;
-    }
-    toast('Controllo il server…');
-    try {
-      const j = await fetchJson(url + '/api/health', {}, 5000);
-      if (!j || j.app !== 'massoni') throw new Error('non è Massoni');
-    } catch (e) {
-      toast('Server non raggiungibile: controlla l\'indirizzo e che siate sulla stessa Wi-Fi');
-      return;
-    }
-    state.settings.syncUrl = url;
-    state.settings.syncOn = true;
+  function switchPerson(id) {
+    const p = getPerson(id);
+    if (!p) return;
+    if (state.me === id) { toast('Stai già inserendo i turni di ' + firstName(p.name)); return; }
+    state.me = id;
     saveState();
     render();
-    await syncNow();
-    if (rt.syncError) toast('Collegato, ma la sincronizzazione non è riuscita');
-    else { render(); toast('Collegato al gruppo!'); }
+    toast('Ora inserisci i turni di ' + firstName(p.name));
   }
 
-  function disconnectSync() {
-    state.settings.syncUrl = '';
-    state.settings.syncOn = true;
-    rt.syncError = null;
-    saveState();
-    updateChrome();
-    render();
-    toast('Server scollegato: i dati restano su questo telefono');
-  }
-
-  function onSyncToggle(checked) {
-    state.settings.syncOn = !!checked;
-    saveState();
-    updateChrome();
-    if (state.settings.syncOn) { render(); syncNow(); }
-    else { rt.syncError = null; render(); toast('Sincronizzazione disattivata su questo telefono'); }
-  }
-
-  let inviteFilling = false;
-  async function fillInviteInfo() {
-    if (!rt.sameOriginApi || inviteFilling) return;
-    if (!document.getElementById('inviteList')) return;
-    inviteFilling = true;
-    try {
-      const j = await fetchJson('./api/info', {}, 3000);
-      const el = document.getElementById('inviteList');
-      if (!el) return;
-      const urls = (j && j.urls) || [];
-      el.innerHTML = urls.length
-        ? urls.map((u) => '<button class="copy-row" type="button" data-action="copy-url" data-url="' + esc(u) + '"><span>' + esc(u) + '</span>' + svg('copy') + '</button>').join('')
-        : '<p class="hint">Nessun indirizzo di rete trovato: collega il PC alla Wi-Fi.</p>';
-    } catch (e) {
-      const el2 = document.getElementById('inviteList');
-      if (el2) el2.innerHTML = '<p class="hint">Indirizzo non disponibile qui: usa quello mostrato nella finestra del server.</p>';
-    } finally {
-      inviteFilling = false;
-    }
-  }
-
-  async function copyText(text) {
-    try {
-      await navigator.clipboard.writeText(text);
-      toast('Indirizzo copiato: ' + text);
-    } catch (e) {
-      const ta = document.createElement('textarea');
-      ta.value = text;
-      ta.style.position = 'fixed';
-      ta.style.opacity = '0';
-      document.body.appendChild(ta);
-      ta.select();
-      try { document.execCommand('copy'); toast('Indirizzo copiato: ' + text); }
-      catch (err) { toast(text); }
-      ta.remove();
-    }
+  function openPersonPicker() {
+    const rows = state.people.map((p) => {
+      const active = p.id === state.me;
+      const hasData = Object.keys(p.shifts).length > 0 || !!p.pattern;
+      const cnt = Object.keys(p.shifts).length;
+      return '<button class="person-pick' + (active ? ' active' : '') + '" type="button" data-action="pick-person" data-id="' + p.id + '" style="--c:' + esc(p.color) + '">' +
+        avatarHtml(p, 38) +
+        '<span class="pick-text"><strong>' + esc(p.name) + '</strong><small>' +
+          (active ? 'Selezionata ora' : hasData ? cnt + (cnt === 1 ? ' giorno compilato' : ' giorni compilati') : 'Nessun turno') +
+        '</small></span>' +
+        (active ? svg('check', 'pick-check') : svg('chevR', 'chev')) + '</button>';
+    }).join('');
+    openSheet('<div class="sheet-handle"></div>' +
+      '<div class="sheet-head"><div><h3>Di chi modifichi i turni?</h3><p>Tocca una persona: quello che inserisci sarà suo.</p></div>' +
+      '<button class="icon-btn" type="button" data-action="sheet-close" aria-label="Chiudi">' + svg('x') + '</button></div>' +
+      '<div class="pick-list">' + rows + '</div>');
   }
 
   function exportBackup() {
     const data = {
       app: 'massoni-backup', version: 1, exportedAt: new Date().toISOString(),
-      me: state.me, people: state.people,
-      settings: { syncUrl: state.settings.syncUrl }
+      me: state.me, people: state.people
     };
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
@@ -1030,10 +792,9 @@
       if (!anyData) { toast('Il backup è vuoto'); return; }
       if (!window.confirm('Sostituire i dati di questo telefono con il backup? I turni attuali verranno rimpiazzati.')) return;
       state.people = base.people;
-      if (PERSON_IDS.indexOf(raw.me) !== -1) state.me = raw.me;
+      state.me = PERSON_IDS.indexOf(raw.me) !== -1 ? raw.me : 'p1';
       saveState();
       renderAll();
-      scheduleSync(300);
       toast('Backup importato');
     };
     reader.onerror = () => toast('Impossibile leggere il file');
@@ -1051,11 +812,10 @@
   /* ================= Onboarding: azioni ================= */
 
   function finishOnboarding(rawName) {
-    const p = getPerson(rt.onboard.id);
-    if (!p) return;
+    const p = state.people[0];
     const name = cleanName(rawName);
     if (!name) {
-      toast('Scrivi il tuo nome per entrare');
+      toast('Scrivi il tuo nome per iniziare');
       const inp = $('#obNameInput');
       if (inp) inp.focus();
       return;
@@ -1064,11 +824,9 @@
     p.updatedAt = nextTs(p);
     state.me = p.id;
     saveState();
-    scheduleSync(150);
-    rt.onboard = { step: 'pick', id: null };
     rt.tab = 'turni';
     renderAll();
-    toast('Benvenuto nel gruppo, ' + firstName(p.name) + '!');
+    toast('Ciao ' + firstName(p.name) + '!');
   }
 
   /* ================= Eventi ================= */
@@ -1096,24 +854,18 @@
       openDayDetail(el.getAttribute('data-date'));
     } else if (action === 'open-pattern') {
       openPatternEditor();
+    } else if (action === 'go-people') {
+      openPersonPicker();
     } else if (action === 'gruppo-filter') {
       rt.gruppoFilter = el.getAttribute('data-id') || 'all';
       render();
     } else if (action === 'liberi-filter') {
       rt.liberiFilter = Number(el.getAttribute('data-min')) || 6;
       render();
+    } else if (action === 'switch-person') {
+      switchPerson(el.getAttribute('data-id'));
     } else if (action === 'save-name') {
       saveName();
-    } else if (action === 'change-profile') {
-      changeProfile();
-    } else if (action === 'sync-connect') {
-      connectSync();
-    } else if (action === 'sync-now') {
-      syncNow().then(() => { toast(rt.syncError ? 'Sincronizzazione non riuscita' : 'Sincronizzato'); });
-    } else if (action === 'sync-disconnect') {
-      disconnectSync();
-    } else if (action === 'copy-url') {
-      copyText(el.getAttribute('data-url'));
     } else if (action === 'export') {
       exportBackup();
     } else if (action === 'import') {
@@ -1124,14 +876,9 @@
     }
   }
 
-  function onViewChange(e) {
-    if (e.target && e.target.id === 'syncToggle') onSyncToggle(e.target.checked);
-  }
-
   function onViewKeydown(e) {
     if (e.key !== 'Enter' || !e.target) return;
     if (e.target.id === 'nameInput') { e.preventDefault(); saveName(); }
-    else if (e.target.id === 'syncUrlInput') { e.preventDefault(); connectSync(); }
   }
 
   function onSheetClick(e) {
@@ -1143,6 +890,12 @@
     if (action === 'set-shift') { setShiftForMe(el.getAttribute('data-date'), el.getAttribute('data-code')); return; }
     if (action === 'clear-shift') { setShiftForMe(el.getAttribute('data-date'), null); return; }
     if (action === 'quick-edit') { const d = el.getAttribute('data-date'); closeSheet(); openDayEdit(d); return; }
+    if (action === 'pick-person') {
+      const id = el.getAttribute('data-id');
+      closeSheet();
+      switchPerson(id);
+      return;
+    }
     if (!rt.patternDraft) return;
     if (action === 'pat-inc' || action === 'pat-dec') {
       const code = el.getAttribute('data-code');
@@ -1176,21 +929,6 @@
     else if (t.id === 'patEnd') { rt.patternDraft.endDate = t.value; updatePatternUi(); }
   }
 
-  function onObClick(e) {
-    const el = e.target.closest('[data-action]');
-    if (!el) return;
-    const action = el.getAttribute('data-action');
-    if (action === 'ob-pick') {
-      rt.onboard.id = el.getAttribute('data-id');
-      rt.onboard.step = 'name';
-      renderOnboarding(true);
-    } else if (action === 'ob-back') {
-      rt.onboard.step = 'pick';
-      rt.onboard.id = null;
-      renderOnboarding(false);
-    }
-  }
-
   function onObSubmit(e) {
     if (!e.target || e.target.id !== 'obNameForm') return;
     e.preventDefault();
@@ -1214,7 +952,6 @@
       window.scrollTo(0, 0);
     });
     viewEl.addEventListener('click', onViewClick);
-    viewEl.addEventListener('change', onViewChange);
     viewEl.addEventListener('keydown', onViewKeydown);
 
     const sheetRoot = $('#sheetRoot');
@@ -1223,7 +960,6 @@
     sheetRoot.addEventListener('change', onSheetInput);
 
     const ob = $('#onboarding');
-    ob.addEventListener('click', onObClick);
     ob.addEventListener('submit', onObSubmit);
 
     $('#importFile').addEventListener('change', (e) => {
@@ -1241,10 +977,6 @@
       rt.installPrompt = null;
       toast('Massoni installata sul telefono');
     });
-    document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible' && syncActive() && !rt.initializing) syncNow();
-    });
-    window.addEventListener('online', () => { if (syncActive() && !rt.initializing) syncNow(); });
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && $('#sheetRoot').innerHTML) closeSheet();
     });
@@ -1252,16 +984,9 @@
 
   /* ================= Avvio ================= */
 
-  async function init() {
+  function init() {
     bindEvents();
-    rt.initializing = true;
-    if (/^https?:$/.test(location.protocol)) {
-      await detectSameOriginApi();
-      if (syncActive()) await syncNow();
-    }
-    rt.initializing = false;
     renderAll();
-    startPolling();
     if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
       navigator.serviceWorker.register('./sw.js').catch(() => { /* offline non disponibile */ });
     }
