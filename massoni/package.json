@@ -1,0 +1,14 @@
+{
+  "name": "massoni",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Massoni — app dei turni del gruppo: calendario turni, cicli automatici e giorni liberi in comune (PWA + server di sincronizzazione senza dipendenze).",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test-core.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "UNLICENSED"
+}
