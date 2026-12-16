@@ -1,6 +1,6 @@
 # Massoni — Turni del gruppo
 
-App per il gruppo di amici che lavorano su turni: ognuno inserisce i propri turni (a mano o con un ciclo automatico, es. **2 mattine, 2 pomeriggi, 2 notti, 3 riposi**) e l'app confronta i calendari per far vedere **i giorni liberi in comune**.
+App per il gruppo di amici che lavorano su turni: ognuno inserisce i propri turni (a mano o con un ciclo automatico, es. **2 mattine, 2 pomeriggi, 2 notti, 3 riposi**) e l'app confronta i calendari per far vedere **i giorni liberi in comune**. Turni disponibili: **Mattina, Pomeriggio, Notte, Giornaliero, Riposo**.
 
 App installabile sul telefono (PWA), funziona offline e i dati restano sul dispositivo finché non la si collega al server del gruppo.
 
@@ -13,7 +13,7 @@ App installabile sul telefono (PWA), funziona offline e i dati restano sul dispo
 
 | Sezione | Cosa permette di fare |
 | --- | --- |
-| **Turni** | Calendario mensile del tuo profilo. Tocca un giorno per assegnare **Mattina (M)**, **Pomeriggio (P)**, **Notte (N)**, **Riposo (R)** o rimuovere il turno. In cima vedi i conteggi del mese. Con **Ciclo automatico** scegli la sequenza (es. 2 M, 2 P, 2 N, 3 R), la data di inizio e di fine (default: oggi → 31/12 dell'anno prossimo) e l'app compila tutti i giorni in un tocco. |
+| **Turni** | Calendario mensile del tuo profilo. Tocca un giorno per assegnare **Mattina (M)**, **Pomeriggio (P)**, **Notte (N)**, **Giornaliero (G)**, **Riposo (R)** o rimuovere il turno. In cima vedi i conteggi del mese. Con **Ciclo automatico** scegli la sequenza (es. 2 M, 2 P, 2 N, 3 R oppure 5 Giornaliero + 2 Riposo), la data di inizio e di fine (default: oggi → 31/12 dell'anno prossimo) e l'app compila tutti i giorni in un tocco. |
 | **Gruppo** | Calendario condiviso: ogni giorno mostra quanti dei 6 amici sono liberi (`x/6`). Verde pieno = tutti liberi, evidenziati i giorni con almeno 4 liberi. Filtra per singola persona per vederne i turni. Tocca un giorno per il dettaglio di tutti e 6, con il pulsante per correggere il tuo turno. |
 | **Liberi** | Il **prossimo giorno in cui sono tutti liberi**, la lista dei giorni liberi in comune da oggi in avanti con filtri **Tutti e 6 / Almeno 5 / Almeno 4**, e il controllo di chi ha già inserito i turni nei prossimi 30 giorni. |
 | **Profilo** | Cambia il tuo nome, scegli il tuo profilo tra i 6 (segnaposto "Persona 1…6" finché ognuno non occupa il suo), collega/scollega la sincronizzazione, invita gli amici, esporta/importa un backup, installa l'app sul telefono. |
@@ -87,7 +87,7 @@ Il server è raggiungibile solo dalla stessa rete del PC. Da fuori casa si può 
 | GET | `/api/state` | Tutti i profili salvati |
 | PUT | `/api/people/:id` | Salva il profilo (`p1`…`p6`); un record con `updatedAt` più vecchio di quello già presente viene ignorato |
 
-Il server valida e ripulisce i dati in ingresso (solo date `AAAA-MM-GG` valide e turni `M/P/N/R`, nome max 40 caratteri, colore esadecimale), non serve alcun file statico esterno e non espone la cartella `data/`.
+Il server valida e ripulisce i dati in ingresso (solo date `AAAA-MM-GG` valide e turni `M/P/N/G/R`, nome max 40 caratteri, colore esadecimale), non serve alcun file statico esterno e non espone la cartella `data/`.
 
 ---
 

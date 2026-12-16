@@ -62,7 +62,7 @@ eq('nessun buco', Object.keys(generated).filter(k => !generated[k]).length, 0);
 const custom = { sequence: ['N', 'N', 'R', 'R', 'M', 'P'], startDate: '2027-01-01', endDate: '2027-01-12' };
 const gen2 = C.generatePatternShifts(custom, {});
 eq('sequenza libera', Object.values(gen2).join(''), 'NNRRMPNNRRMP');
-eq('pattern normalizzato', C.normalizePattern(custom).counts, { M: 1, P: 1, N: 2, R: 2 });
+eq('pattern normalizzato', C.normalizePattern(custom).counts, { M: 1, P: 1, N: 2, G: 0, R: 2 });
 eq('pattern non valido', C.normalizePattern({ sequence: ['X'], startDate: '2027-01-01', endDate: '2027-01-12' }), null);
 eq('pattern date invertite', C.normalizePattern({ sequence: ['M'], startDate: '2027-01-12', endDate: '2027-01-01' }), null);
 eq('validazione ok', C.validateDates('2026-12-16', '2027-12-31'), null);
@@ -112,7 +112,26 @@ eq('maxDataDate con pattern', C.maxDataDate([{ id: 'p1', shifts: {}, pattern: { 
 eq('maxDataDate vuoto', C.maxDataDate([{ id: 'p1', shifts: {} }]), null);
 eq('copertura si', C.hasShiftsInRange(people[0], '2026-12-16', '2026-12-31'), true);
 eq('copertura no', C.hasShiftsInRange(people[0], '2027-01-01', '2027-01-31'), false);
-eq('conteggi mese', C.shiftCounts(people[0].shifts, '2026-12-01', '2026-12-31'), { M: 1, P: 0, N: 0, R: 3, total: 4 });
+eq('conteggi mese', C.shiftCounts(people[0].shifts, '2026-12-01', '2026-12-31'), { M: 1, P: 0, N: 0, G: 0, R: 3, total: 4 });
+
+/* --- turno giornaliero --- */
+const seqG = C.buildCycle({ M: 1, P: 0, N: 0, G: 1, R: 1 });
+eq('sequenza con giornaliero', seqG.join(''), 'MGR');
+eq('etichetta con giornaliero', C.cycleLabel({ M: 1, G: 1, R: 1 }), '1 Mattina · 1 Giornaliero · 1 Riposo');
+eq('etichetta solo giornaliero', C.cycleLabel({ G: 5, R: 2 }), '5 Giornaliero · 2 Riposo');
+const patG = { sequence: ['G', 'G', 'R'], startDate: '2027-01-01', endDate: '2027-01-05' };
+eq('giornaliero giorno 1', C.shiftForDate(patG, '2027-01-01'), 'G');
+eq('giornaliero giorno 2', C.shiftForDate(patG, '2027-01-02'), 'G');
+eq('giornaliero poi riposo', C.shiftForDate(patG, '2027-01-03'), 'R');
+eq('giornaliero si ripete', C.shiftForDate(patG, '2027-01-04'), 'G');
+const genG = C.generatePatternShifts(patG, {});
+eq('generazione con giornaliero', Object.values(genG).join(''), 'GGRGG');
+eq('conteggi con giornaliero', C.shiftCounts({ '2027-01-01': 'G', '2027-01-03': 'R', '2027-01-04': 'G' }, '2027-01-01', '2027-01-05'), { M: 0, P: 0, N: 0, G: 2, R: 1, total: 3 });
+const dayG = C.daySummary([person('a', 'A', { '2026-12-16': 'G' }), person('b', 'B', { '2026-12-16': 'R' })], '2026-12-16');
+eq('giornaliero non è libero', dayG.freeCount, 1);
+eq('giornaliero conta come al lavoro', dayG.working.join(','), 'a');
+eq('turno giornaliero valido', C.normalizePattern({ sequence: ['G', 'R'], startDate: '2027-01-01', endDate: '2027-01-04' }).counts, { M: 0, P: 0, N: 0, G: 1, R: 1 });
+eq('5 turni conosciuti', C.SHIFT_ORDER.join(''), 'MPNGR');
 
 /* --- formattazione / label --- */
 eq('data lunga', C.formatDateLong('2026-12-16'), 'Mercoledì 16 dicembre 2026');
