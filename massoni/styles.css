@@ -179,6 +179,7 @@ svg { display: block; }
 .s-M { background: rgba(251, 191, 36, 0.2); color: #fcd34d; }
 .s-P { background: rgba(56, 189, 248, 0.2); color: #7dd3fc; }
 .s-N { background: rgba(167, 139, 250, 0.24); color: #c4b5fd; }
+.s-G { background: rgba(251, 113, 133, 0.22); color: #fda4af; }
 .s-R { background: rgba(52, 211, 153, 0.2); color: #6ee7b7; }
 
 /* ---------- Navigazione mese ---------- */
@@ -354,6 +355,7 @@ svg { display: block; }
 .sheet-head p { font-size: 12.5px; color: var(--muted); margin-top: 3px; }
 
 .shift-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; margin-bottom: 12px; }
+.shift-grid > .shift-opt:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .shift-opt {
   display: flex; align-items: center; gap: 9px; padding: 14px 12px; border-radius: 16px;
   border: 1px solid rgba(255, 255, 255, 0.08); background: var(--soft); color: var(--c);

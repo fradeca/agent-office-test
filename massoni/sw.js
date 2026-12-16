@@ -1,6 +1,6 @@
 /* Massoni — service worker (cache offline dell'app).
    Cambia CACHE_VERSION quando modifichi index.html / styles.css / core.js / app.js. */
-var CACHE_VERSION = 'massoni-v1';
+var CACHE_VERSION = 'massoni-v2';
 var PRECACHE = [
   './',
   'index.html',

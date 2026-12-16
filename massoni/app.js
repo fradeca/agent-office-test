@@ -12,7 +12,7 @@
   /* ================= Costanti ================= */
 
   const STORE_KEY = 'massoni.v1';
-  const APP_VERSION = '1.0.0';
+  const APP_VERSION = '1.1.0';
 
   const PEOPLE_DEFAULT = [
     { id: 'p1', name: 'Persona 1', color: '#fb7185' },
@@ -23,13 +23,14 @@
     { id: 'p6', name: 'Persona 6', color: '#f472b6' }
   ];
   const PERSON_IDS = PEOPLE_DEFAULT.map((p) => p.id);
-  const SHIFT_ICON = { M: 'sun', P: 'sunset', N: 'moon', R: 'coffee' };
+  const SHIFT_ICON = { M: 'sun', P: 'sunset', N: 'moon', G: 'briefcase', R: 'coffee' };
 
   const PRESETS = [
     { label: '2 M · 2 P · 2 N · 3 R', counts: { M: 2, P: 2, N: 2, R: 3 } },
     { label: '2 M · 2 P · 2 N · 2 R', counts: { M: 2, P: 2, N: 2, R: 2 } },
     { label: '2 M · 2 P · 2 N · 4 R', counts: { M: 2, P: 2, N: 2, R: 4 } },
-    { label: '1 M · 1 P · 1 N · 3 R', counts: { M: 1, P: 1, N: 1, R: 3 } }
+    { label: '1 M · 1 P · 1 N · 3 R', counts: { M: 1, P: 1, N: 1, R: 3 } },
+    { label: '5 G · 2 R', counts: { G: 5, R: 2 } }
   ];
 
   const SVG_OPEN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
@@ -40,6 +41,7 @@
     sun: SVG_OPEN + '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>',
     sunset: SVG_OPEN + '<path d="M12 2v4M4.93 6.93l1.41 1.41M19.07 6.93l-1.41 1.41M3 17h18M6 21h12"/><path d="M7 17a5 5 0 0 1 10 0"/></svg>',
     moon: SVG_OPEN + '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>',
+    briefcase: SVG_OPEN + '<rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/></svg>',
     coffee: SVG_OPEN + '<path d="M10 2v2M14 2v2M6 2v2"/><path d="M16 8a1 1 0 0 1 1 1v7a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1h11Z"/><path d="M17 10h1a3 3 0 1 1 0 6h-1"/></svg>',
     repeat: SVG_OPEN + '<path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg>',
     sparkles: SVG_OPEN + '<path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/><path d="M5 3v4M3 5h4"/></svg>',
@@ -363,7 +365,7 @@
       patternHtml = '<section class="card cta-card">' +
         '<div class="pattern-top"><div class="pattern-ico">' + svg('repeat') + '</div><div>' +
           '<div class="pattern-title">Turni a ciclo? Compilali in un tocco</div>' +
-          '<div class="pattern-desc">Es. 2 mattine, 2 pomeriggi, 2 notti, 3 riposi: l\'app riempie il calendario fino alla data che scegli.</div>' +
+          '<div class="pattern-desc">Es. 2 mattine, 2 pomeriggi, 2 notti, 3 riposi (o anche il turno giornaliero): l\'app riempie il calendario fino alla data che scegli.</div>' +
         '</div></div>' +
         '<div class="pattern-actions"><button class="btn btn-primary btn-sm" type="button" data-action="open-pattern">' + svg('repeat') + 'Imposta ciclo automatico</button></div>' +
       '</section>';
@@ -784,8 +786,8 @@
     const today = C.todayISO();
     const ex = me.pattern;
     rt.patternDraft = ex
-      ? { counts: { M: ex.counts.M || 0, P: ex.counts.P || 0, N: ex.counts.N || 0, R: ex.counts.R || 0 }, startDate: ex.startDate, endDate: ex.endDate }
-      : { counts: { M: 2, P: 2, N: 2, R: 3 }, startDate: today, endDate: C.defaultEndDate(today) };
+      ? { counts: { M: ex.counts.M || 0, P: ex.counts.P || 0, N: ex.counts.N || 0, G: ex.counts.G || 0, R: ex.counts.R || 0 }, startDate: ex.startDate, endDate: ex.endDate }
+      : { counts: { M: 2, P: 2, N: 2, G: 0, R: 3 }, startDate: today, endDate: C.defaultEndDate(today) };
     openSheet(patternEditorHtml(rt.patternDraft));
     updatePatternUi();
   }
@@ -1151,7 +1153,7 @@
     } else if (action === 'pat-preset') {
       const p = PRESETS[Number(el.getAttribute('data-preset'))];
       if (!p) return;
-      rt.patternDraft.counts = { M: p.counts.M, P: p.counts.P, N: p.counts.N, R: p.counts.R };
+      rt.patternDraft.counts = { M: p.counts.M || 0, P: p.counts.P || 0, N: p.counts.N || 0, G: p.counts.G || 0, R: p.counts.R || 0 };
       updatePatternUi();
     } else if (action === 'pat-end') {
       const end = el.getAttribute('data-end');

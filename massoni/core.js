@@ -10,9 +10,10 @@
     M: { code: 'M', label: 'Mattina', color: '#fbbf24', soft: 'rgba(251,191,36,.16)' },
     P: { code: 'P', label: 'Pomeriggio', color: '#38bdf8', soft: 'rgba(56,189,248,.16)' },
     N: { code: 'N', label: 'Notte', color: '#a78bfa', soft: 'rgba(167,139,250,.18)' },
+    G: { code: 'G', label: 'Giornaliero', color: '#fb7185', soft: 'rgba(251,113,133,.16)' },
     R: { code: 'R', label: 'Riposo', color: '#34d399', soft: 'rgba(52,211,153,.16)' }
   };
-  var SHIFT_ORDER = ['M', 'P', 'N', 'R'];
+  var SHIFT_ORDER = ['M', 'P', 'N', 'G', 'R'];
   var WEEKDAYS_SHORT = ['Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab', 'Dom'];
   var MONTHS = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno',
     'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
@@ -73,7 +74,7 @@
   /* ---- Cicli / pattern ---- */
 
   function countsFromSequence(seq) {
-    var c = { M: 0, P: 0, N: 0, R: 0 };
+    var c = { M: 0, P: 0, N: 0, G: 0, R: 0 };
     (seq || []).forEach(function (s) { if (SHIFTS[s]) c[s]++; });
     return c;
   }
@@ -229,7 +230,7 @@
   }
 
   function shiftCounts(shifts, fromISO, toISOStr) {
-    var c = { M: 0, P: 0, N: 0, R: 0, total: 0 };
+    var c = { M: 0, P: 0, N: 0, G: 0, R: 0, total: 0 };
     if (!shifts) return c;
     Object.keys(shifts).forEach(function (k) {
       var s = shifts[k];
