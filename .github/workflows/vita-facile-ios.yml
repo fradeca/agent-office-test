@@ -1,0 +1,64 @@
+name: VitaFacile iOS (IPA)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "vita-facile/**"
+      - ".github/workflows/vita-facile-ios.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  build-ipa:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install Capacitor dependencies
+        working-directory: vita-facile
+        run: npm install --no-audit --no-fund
+
+      - name: Prepare web assets and add iOS platform
+        working-directory: vita-facile
+        run: |
+          npm run prepare-www
+          npx cap add ios
+          npx cap sync ios
+
+      - name: Install CocoaPods dependencies
+        working-directory: vita-facile/ios/App
+        run: |
+          which pod || sudo gem install cocoapods
+          pod install
+
+      - name: Build unsigned IPA
+        working-directory: vita-facile
+        run: |
+          xcodebuild -workspace ios/App/App.xcworkspace -scheme App -configuration Release -sdk iphoneos -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/App.app Payload/
+          zip -qry VitaFacile.ipa Payload
+          ls -lh VitaFacile.ipa
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: VitaFacile-iOS-IPA
+          path: vita-facile/VitaFacile.ipa
+          if-no-files-found: error
+
+      - name: Publish IPA as pre-release (manual runs only)
+        if: github.event_name == 'workflow_dispatch'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: vita-facile-ios-${{ github.run_number }}
+          name: VitaFacile iOS (build ${{ github.run_number }})
+          prerelease: true
+          files: vita-facile/VitaFacile.ipa

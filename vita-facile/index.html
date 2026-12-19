@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0c131b">
+  <meta name="description" content="VitaFacile: documenti, scadenze, casa, finanze, salute, famiglia, acquisti e garage in un'unica app. I tuoi dati restano sul dispositivo.">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="VitaFacile">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="application-name" content="VitaFacile">
+  <title>VitaFacile</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="32x32" href="icons/icon-32.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar" id="sidebar" aria-label="Navigazione principale">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">V</span>
+        <span class="brand-copy"><strong>VitaFacile</strong><small>La tua vita, semplificata</small></span>
+      </div>
+      <nav class="nav" id="navList"></nav>
+      <div class="sidebar-foot">
+        <p class="foot-summary" id="footSummary">—</p>
+        <button type="button" class="sidebar-profile" onclick="VF.openProfile()">
+          <span class="sidebar-profile-ico" aria-hidden="true">&#9881;</span>
+          <span><strong>Profilo e backup</strong><small>Dati locali, notifiche, AI</small></span>
+        </button>
+        <p class="privacy-note">&#128274; Dati salvati solo su questo dispositivo</p>
+      </div>
+    </aside>
+    <div class="scrim" id="sidebarScrim"></div>
+
+    <div class="main">
+      <header class="topbar">
+        <button type="button" class="icon-btn menu-btn" id="menuBtn" aria-label="Apri menu">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        </button>
+        <div class="topbar-titles">
+          <h1 id="pageTitle">Panoramica</h1>
+          <p id="pageSub">La tua vita quotidiana, in un unico posto</p>
+        </div>
+        <div class="topbar-actions">
+          <div id="topbarAction"></div>
+          <button type="button" class="icon-btn bell-btn" onclick="VF.views.openNotificationsModal()" aria-label="Notifiche e promemoria" title="Notifiche">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 9a6 6 0 1 0-12 0c0 6-2.5 7-2.5 7h17S18 15 18 9z"/><path d="M10 20a2.2 2.2 0 0 0 4 0"/></svg>
+            <span class="bell-badge" id="bellBadge" hidden>0</span>
+          </button>
+          <button type="button" class="profile-chip" id="profileChip" onclick="VF.openProfile()" title="Profilo e impostazioni">Profilo</button>
+        </div>
+      </header>
+
+      <main class="content" id="content" tabindex="-1"></main>
+      <div class="garage-host" id="garageHost" hidden></div>
+    </div>
+  </div>
+
+  <div id="modalRoot"></div>
+  <div id="toastRoot" class="toast-root" aria-live="polite"></div>
+  <noscript><p style="padding:24px;font-family:sans-serif">VitaFacile richiede JavaScript per funzionare.</p></noscript>
+
+  <script src="js/util.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/charts.js"></script>
+  <script src="js/attachments.js"></script>
+  <script src="js/files.js"></script>
+  <script src="js/seed.js"></script>
+  <script src="js/store.js"></script>
+  <script src="js/security.js"></script>
+  <script src="js/sync.js"></script>
+  <script src="js/calc.js"></script>
+  <script src="js/deadlines.js"></script>
+  <script src="js/views-base.js"></script>
+  <script src="js/views-dash.js"></script>
+  <script src="js/views-work.js"></script>
+  <script src="js/views-casa.js"></script>
+  <script src="js/views-finanze.js"></script>
+  <script src="js/views-salute.js"></script>
+  <script src="js/views-famiglia.js"></script>
+  <script src="js/views-acquisti.js"></script>
+  <script src="js/views-calendario.js"></script>
+  <script src="js/ai.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

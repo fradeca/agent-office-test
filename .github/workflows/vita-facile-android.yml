@@ -1,0 +1,62 @@
+name: VitaFacile Android (APK)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "vita-facile/**"
+      - ".github/workflows/vita-facile-android.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Install Capacitor dependencies
+        working-directory: vita-facile
+        run: npm install --no-audit --no-fund
+
+      - name: Prepare web assets and add Android platform
+        working-directory: vita-facile
+        run: |
+          npm run prepare-www
+          npx cap add android
+          npx cap sync android
+
+      - name: Build debug APK
+        working-directory: vita-facile/android
+        run: |
+          chmod +x ./gradlew
+          ./gradlew assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk ../VitaFacile-Android.apk
+          ls -lh ../VitaFacile-Android.apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: VitaFacile-Android-APK
+          path: vita-facile/VitaFacile-Android.apk
+          if-no-files-found: error
+
+      - name: Publish APK as pre-release (manual runs only)
+        if: github.event_name == 'workflow_dispatch'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: vita-facile-android-${{ github.run_number }}
+          name: VitaFacile Android (build ${{ github.run_number }})
+          prerelease: true
+          files: vita-facile/VitaFacile-Android.apk
