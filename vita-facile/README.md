@@ -1,0 +1,152 @@
+# VitaFacile
+
+PWA in italiano che riunisce in un unico posto documenti, scadenze, auto, lavoro, fisco, casa, finanze, salute, famiglia, acquisti/garanzie, calendario e un assistente AI. È un'app **senza build step** (HTML/CSS/JS vanilla) e salva tutti i dati **solo nel browser** (`localStorage`), con blocco PIN, backup/ripristino JSON o cifrato `.vfbackup` e importazione validata.
+
+## Avvio
+
+- **Semplice**: doppio clic su `index.html` oppure su `avvia.bat`.
+- **PWA / service worker / installazione**: servi la cartella con un server locale, ad esempio:
+
+  ```powershell
+  cd vita-facile
+  npx serve .        # oppure: python -m http.server 8080
+  ```
+
+  Poi apri `http://localhost:8080` (o la porta indicata). Da Chrome/Edge puoi installarla come app ("Installa app"). Il service worker funziona solo su `localhost` o HTTPS e mette in cache anche il Garage per l'uso offline.
+
+## App per telefono (Android e iPhone)
+
+**1. PWA — subito su qualsiasi telefono (consigliata per iPhone)**
+Dopo il push su `main`, apri sul telefono:
+
+`https://fradeca.github.io/agent-office-test/vita-facile/`
+
+- **Android (Chrome)**: menu `⋮` → *Installa app* / *Aggiungi alla schermata Home*.
+- **iPhone (Safari)**: *Condividi* → *Aggiungi alla schermata Home*.
+L'app si apre a tutto schermo, funziona offline e salva i dati solo sul telefono (per spostarli usa Esporta/Importa backup).
+
+**2. APK Android nativo (nessuna installazione di strumenti sul PC)**
+Il workflow GitHub Actions **VitaFacile Android (APK)** (`.github/workflows/vita-facile-android.yml`) viene eseguito a ogni push su `main` che tocca `vita-facile/**`, oppure a mano da *Actions → VitaFacile Android (APK) → Run workflow*. Al termine:
+
+- scarica l'artifact **VitaFacile-Android-APK** dalla pagina del run, oppure
+- scarica `VitaFacile-Android.apk` dalla Release prerelease creata dal run manuale.
+
+Trasferisci l'APK sul telefono e aprilo per installarlo (abilita *Installa app sconosciute* se richiesto). È un APK **debug** firmato con la chiave debug di Android: va bene per uso personale, non per il Play Store.
+
+In locale (con Node 20 e Android Studio/JDK 21):
+
+```bash
+cd vita-facile
+npm install
+npm run android:add     # crea la cartella android/ (solo la prima volta)
+npm run android:build   # genera android/app/build/outputs/apk/debug/app-debug.apk
+```
+
+**3. iPhone — IPA non firmato**
+Il workflow **VitaFacile iOS (IPA)** (`.github/workflows/vita-facile-ios.yml`) produce `VitaFacile.ipa` non firmato (artifact `VitaFacile-iOS-IPA` o prerelease). Per installarlo su iPhone serve firmarlo con il proprio account Apple (Xcode, AltStore/SideStore o servizio di firma). Senza firma, su iPhone usa la PWA al punto 1.
+
+## Sezioni
+
+| Sezione | Contenuti |
+| --- | --- |
+| **Dashboard** | Widget personalizzabili: scadenze urgenti, spese mensili/annuali, ultimi documenti, mini-calendario, notifiche, collegamenti rapidi, accesso diretto all'AI. |
+| **Garage** | **Garage Manager Pro** integrato tramite iframe: veicoli, manutenzione, scadenze (assicurazione, revisione, bollo, tagliando, **scadenza patente**), rifornimenti, spese, documenti e statistiche. I dati sono condivisi tra le due app. La scadenza patente compare nella dashboard del Garage, nell'elenco Scadenze, nei dettagli veicolo, nel Calendario di VitaFacile e nelle risposte dell'assistente; il pulsante **Rinnova +10 anni** aggiorna la data. |
+| **Lavoro e stipendio** | Profilo lavorativo, **caricamento busta paga PDF con riconoscimento automatico**: il cedolino viene letto sul dispositivo e mese, lordo, netto, contributi, trattenute, IRPEF, TFR, ferie, permessi e straordinari vengono salvati subito (con il PDF allegato); restano possibili correzioni e inserimento manuale per PDF scansionati. Inclusi andamento netto, TFR, ferie/permessi, simulatore RAL → netto, confronto cedolini, spiegazione AI. |
+| **Fisco** | Documenti fiscali per anno (730, CU, F24…), riepilogo reddito/imposte/rimborsi, spese detraibili, spiegazioni. **Caricamento documento fiscale** con riconoscimento automatico di tipo, anno, reddito, imposte, rimborso, spese e scadenza: salvataggio immediato con file allegato. |
+| **Documenti personali** | Archivio con ricerca e filtri, upload di PDF/immagini con **riconoscimento automatico** di tipo documento, ente, data di emissione e scadenza, salvataggio immediato con anteprima, download e correzione facoltativa. |
+| **Casa** | Immobili, canone/mutuo, bollette con consumi e analisi, manutenzioni, garanzie elettrodomestici, documenti casa. Ogni voce si carica da file (bolletta, fattura/verbale, scontrino/certificato garanzia, atto/APE/contratto): i campi vengono compilati e salvati subito, con allegato. |
+| **Finanze** | Entrate/uscite per mese, grafici 6 mesi, analisi automatica, budget per categoria, movimenti, abbonamenti, prestiti/rate, obiettivi di risparmio. **Caricamento ricevuta o estratto conto**: tipo, data, descrizione, categoria, importo e metodo compilati e salvati automaticamente. |
+| **Salute** | Spese sanitarie e detrazione stimata, appuntamenti, referti, farmaci, certificati in scadenza, promemoria. **Caricamento referto, ricetta, certificato o ricevuta**: tipo, titolo, data, struttura, scadenza, importo ed esito compilati e salvati subito con allegato. |
+| **Famiglia** | Profili dei familiari, attività e scadenze condivise, spese condivise, documenti collegati. **Caricamento comunicazione, ricevuta o promemoria**: titolo, tipo, data, ora e importo compilati e salvati automaticamente; i documenti dal profilo familiare restano collegati al familiare. |
+| **Acquisti e garanzie** | Prodotti, scontrini, stato garanzia, riparazioni, valore complessivo. **Caricamento scontrino o fattura**: prodotto, marca, modello, categoria, data acquisto, prezzo, negozio e garanzia (mesi e scadenza) compilati e salvati subito con allegato. |
+| **Calendario e scadenze** | Calendario mensile aggregato da tutte le sezioni con filtri, agenda del giorno, completamento e posticipi. **Caricamento documento o avviso**: titolo, categoria, data, importo, priorità e promemoria compilati e salvati subito. |
+
+## Caricamento file e compilazione automatica
+
+In **tutte le sezioni** il flusso principale è *prima il file, poi i dati*: si sceglie un PDF, una foto o un file di testo (elaborati solo nel browser) e `js/files.js` riconosce i campi della sezione, li compila e salva subito la scheda con il file allegato. Dopo il salvataggio compare **«Correggi i dati»** per modificare facoltativamente qualsiasi campo; **«Inserimento manuale»** resta sempre disponibile. Lo stesso vale per i moduli di modifica: caricando un file nel campo allegato i campi vengono compilati automaticamente e si può sempre correggerli prima di salvare.
+
+- **PDF scansionati o illeggibili**: se non c'è testo leggibile l'app lo segnala, propone **«Compila manualmente»** con il modulo precompilato per quanto possibile e **il file già pronto per essere allegato** al salvataggio.
+- **Modifica di una scheda esistente**: se non si sceglie un nuovo file, l'allegato attuale viene conservato (dove previsto è possibile rimuoverlo).
+- I dati ricavati dal file sono sempre visibili e modificabili prima e dopo il salvataggio; le voci collegate generate da altre sezioni restano in sola lettura.
+| **Assistente AI** | Motore locale deterministico + provider opzionale (Ollama o API compatibile OpenAI), autorizzazioni per sezione, analisi di PDF/immagini, storico e audit locale. |
+
+## Collegamenti automatici tra sezioni
+
+Inserisci un dato **una sola volta**: `js/sync.js` lo propaga in modo idempotente alle sezioni collegate, senza duplicati e senza dover ripetere l'inserimento.
+
+| Origine | Dove compare automaticamente |
+| --- | --- |
+| **Garage** — interventi, rifornimenti, spese | Movimenti in **Finanze** (categoria Trasporti) |
+| **Garage** — documenti con scadenza | Documenti in **Documenti personali** + scadenze nel **Calendario** (senza duplicati) |
+| **Casa** — bollette e manutenzioni con costo | Movimenti in **Finanze** |
+| **Casa** — bollette e documenti casa con file | Documenti in **Documenti personali** |
+| **Salute** — spese sanitarie | Movimenti in **Finanze** + riepilogo e detrazione stimata in **Fisco** |
+| **Famiglia** — spese condivise | Movimenti in **Finanze** |
+| **Acquisti** — acquisti e riparazioni | Movimenti in **Finanze** + scontrini in **Documenti personali** |
+| **Garage** — scadenza patente | Scadenza in **Calendario e scadenze** e nella dashboard (sezione Garage) |
+| **Lavoro** — buste paga con file (anche caricate automaticamente da PDF) | Documenti in **Documenti personali**; reddito lordo da buste paga in **Fisco** |
+
+Le voci generate sono **in sola lettura** nelle sezioni di destinazione e riportano il badge della sezione di origine: per modificarle o eliminarle si usa la sezione di origine, così tutti i dati restano allineati. Le scadenze restano quelle della sezione di origine (nessuna copia nel Calendario).
+
+## Assistente AI e privacy
+
+- L'assistente legge **solo le sezioni autorizzate** dall'utente. Al primo avvio le autorizzazioni sono tutte da confermare (`consentConfirmed: false`): finché non premi **«Confermo le autorizzazioni»** l'assistente non accede ai dati e spiega solo come funziona.
+- Ogni sezione ha un interruttore dedicato; disattivandola i suoi dati non vengono più inclusi nel contesto. La revoca blocca tutto fino a nuova conferma.
+- Anche i **dati collegati** rispettano il consenso della sezione di origine: ad esempio, se Garage non è autorizzato, l'assistente non cita le spese auto nemmeno quando risponde sulle Finanze o sui Documenti.
+- **Motore locale** (predefinito): risposte generate sul dispositivo, nessuna richiesta di rete.
+- **Ollama / API esterna** (opzionale, dalle impostazioni): viene inviato solo il contesto delle sezioni autorizzate all'endpoint scelto. Richiede consenso confermato.
+- Le domande poste vengono registrate in un **audit locale** (`settings.ai.audit`) con sezioni autorizzate e provider usato.
+- L'analisi file (`PDF` con testo, TXT, CSV, immagini) riconosce date e tipo di documento e permette di salvare il file nei Documenti personali o creare una scadenza.
+- La lettura dei PDF avviene interamente nel browser (`js/files.js`): nessun file viene inviato a servizi esterni. Se il PDF è una scansione senza testo, l'app lo segnala e propone il modulo manuale con il file già pronto per essere allegato.
+- L'assistente non fornisce diagnosi mediche né consulenza fiscale/legale definitiva.
+
+## Dati, sicurezza e backup
+
+- Chiavi `localStorage`: `vitaFacile.v1` (VitaFacile), `garageManagerPro.v1` (Garage Manager Pro) e `vitaFacile.security.v1` (configurazione del blocco PIN).
+- **Blocco app con PIN/password** (in *Profilo e impostazioni*): PIN da almeno 4 caratteri salvato solo come hash PBKDF2-SHA256 con salt; blocco all'avvio (i dati non vengono caricati prima dello sblocco), dopo inattività configurabile (1/5/15/30/60 minuti) e quando l'app resta in background oltre 30 secondi. Il PIN protegge l'accesso all'app ma non cifra l'archivio locale.
+- **Backup**: da *Profilo e impostazioni* si esporta/importa un JSON in chiaro oppure un backup cifrato `.vfbackup` (AES-GCM 256 + PBKDF2-SHA256, password minima 8 caratteri, non recuperabile se dimenticata). L'API key dell'assistente AI non viene inclusa nei backup e non viene sovrascritta dall'importazione.
+- **Importazione sicura**: controllo di dimensione/formato/versione del backup, rimozione di chiavi pericolose (`__proto__`, `constructor`, `prototype`), normalizzazione dei tipi, anteprima con conteggio delle voci e conferma esplicita prima di sostituire i dati.
+- **Svuota dati**: elimina da questo dispositivo dati VitaFacile, Garage, PIN e impostazioni (con doppia conferma e proposta di esportare prima un backup); dopo lo svuotamento l'app resta vuota e non ricarica la demo.
+- **Ripristina demo** sostituisce i dati attuali con il dataset dimostrativo (scadenze con date relative a oggi, inclusa una scadenza scaduta di proposito).
+
+## Struttura
+
+```
+vita-facile/
+  index.html, styles.css, manifest.webmanifest, sw.js, icons/, avvia.bat
+  package.json, .gitignore
+  scripts/prepare-www.js   # asset web → www/ per Capacitor
+  garage/                 # Garage Manager Pro copiato quasi invariato
+  js/
+    util.js, ui.js, charts.js, files.js, seed.js, store.js, security.js, sync.js, calc.js, deadlines.js
+    views-base.js, views-dash.js, views-work.js, views-casa.js, views-finanze.js,
+    views-salute.js, views-famiglia.js, views-acquisti.js, views-calendario.js
+    ai.js, app.js
+  capacitor.config.json
+  android/, ios/, www/     # generati (ignorati da git): npm run android:add / ios:add
+```
+
+`garage/app.js` contiene solo una piccola aggiunta rispetto all'originale: invia `postMessage({type:"vf-garage-data", data})` al parent dopo ogni salvataggio e risponde a `{type:"vf-request-garage"}`. VitaFacile ascolta il messaggio, aggiorna i widget e il calendario, esegue la sincronizzazione con `sync.js` e può richiedere i dati all'iframe.
+
+## Diventare app Android/iOS (Capacitor)
+
+La struttura è già pronta per essere impacchettata con [Capacitor](https://capacitorjs.com/), senza riscrivere il codice e senza build step per la PWA. Dalla cartella `vita-facile/`:
+
+```bash
+npm install
+npm run prepare-www          # copia gli asset web in www/ (cartella usata da Capacitor)
+npm run android:add          # crea il progetto android/ (solo la prima volta)
+npm run android:build        # APK debug in android/app/build/outputs/apk/debug/app-debug.apk
+# iOS (solo da macOS con Xcode/CocoaPods):
+npm run ios:add
+npm run ios:sync
+```
+
+`capacitor.config.json` contiene `appId: "it.vitafacile.app"`, `appName: "VitaFacile"` e `webDir: "www"`: `scripts/prepare-www.js` copia in `www/` solo i file dell'app (`index.html`, `styles.css`, `manifest.webmanifest`, `sw.js`, `js/`, `icons/`, `garage/`), escludendo `node_modules/`, `android/`, `ios/` e i file di progetto. Se modifichi i file web, ripeti `npm run prepare-www` e poi `npx cap sync android` / `npx cap sync ios` prima di ricompilare. I workflow GitHub Actions `.github/workflows/vita-facile-android.yml` e `vita-facile-ios.yml` fanno tutto da soli a ogni push su `main` (vedi *App per telefono*). Per iOS serve macOS con Xcode; l'IPA prodotto senza firma va firmato per essere installato. Il salvataggio resta locale sul dispositivo (WebView `localStorage`, più l'archivio allegati), con backup JSON o cifrato `.vfbackup`.
+
+## Note
+
+- Nessuna dipendenza esterna, nessun dato inviato a server: funziona offline una volta caricata (service worker) o aprendo direttamente `index.html`.
+- Esportazione/importazione JSON in chiaro oppure backup cifrato `.vfbackup` (AES-GCM + PBKDF2); il PIN e la cifratura richiedono un contesto sicuro (`localhost`/HTTPS) e WebCrypto.
+- Le notifiche browser richiedono il consenso dell'utente e un contesto sicuro (`localhost`/HTTPS).
+- Progetto dimostrativo: non sostituisce servizi ufficiali, medico, commercialista o consulente finanziario.

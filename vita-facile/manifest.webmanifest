@@ -1,0 +1,28 @@
+{
+  "name": "VitaFacile — La tua vita, semplificata",
+  "short_name": "VitaFacile",
+  "description": "Documenti, scadenze, casa, finanze, salute, famiglia, acquisti e garage in un'unica app. I tuoi dati restano sul dispositivo.",
+  "lang": "it",
+  "dir": "ltr",
+  "id": "./",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "any",
+  "background_color": "#0a0e13",
+  "theme_color": "#0c131b",
+  "categories": ["productivity", "lifestyle", "utilities"],
+  "icons": [
+    { "src": "icons/icon-32.png", "sizes": "32x32", "type": "image/png" },
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Nuova scadenza", "url": "./index.html#calendario", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Assistente AI", "url": "./index.html#assistente", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Garage", "url": "./index.html#garage", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }
+  ]
+}

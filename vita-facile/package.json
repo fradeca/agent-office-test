@@ -1,0 +1,22 @@
+{
+  "name": "vita-facile",
+  "version": "1.0.0",
+  "private": true,
+  "description": "VitaFacile — PWA personale per documenti, scadenze, finanze, casa, salute e famiglia",
+  "scripts": {
+    "prepare-www": "node scripts/prepare-www.js",
+    "android:add": "npm run prepare-www && npx cap add android",
+    "android:sync": "npm run prepare-www && npx cap sync android",
+    "android:build": "npm run android:sync && cd android && gradlew.bat assembleDebug",
+    "ios:add": "npm run prepare-www && npx cap add ios",
+    "ios:sync": "npm run prepare-www && npx cap sync ios"
+  },
+  "dependencies": {
+    "@capacitor/android": "^7.0.0",
+    "@capacitor/core": "^7.0.0",
+    "@capacitor/ios": "^7.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^7.0.0"
+  }
+}
