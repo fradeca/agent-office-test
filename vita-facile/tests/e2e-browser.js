@@ -67,7 +67,8 @@ function cleanup() {
   }
   const page = targets && targets.find((t) => t.type === "page");
   if (!page) throw new Error("Chrome headless non ha esposto una pagina CDP.");
-  ws = new WebSocket(page.webSocketDebuggerUrl);
+  const WS = globalThis.WebSocket || require("ws");
+  ws = new WS(page.webSocketDebuggerUrl);
   await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
   let seq = 0; const pending = {}; const events = [];
   ws.onmessage = (m) => {
