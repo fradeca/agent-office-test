@@ -57,6 +57,8 @@
   U.currentMonthKey = function () { return U.todayISO().slice(0, 7); };
   U.monthLabel = function (key, long) {
     if (!key) return "—";
+    var mm = /^(\d{4})-(\d{2})$/.exec(String(key));
+    if (mm && Number(mm[2]) === 13) return long ? "Tredicesima " + mm[1] : "13a " + mm[1].slice(2);
     var d = new Date(key + "-02T12:00:00");
     if (isNaN(d.getTime())) return key;
     if (long) {

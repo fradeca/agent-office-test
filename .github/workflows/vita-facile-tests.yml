@@ -1,0 +1,38 @@
+name: VitaFacile Tests
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "vita-facile/**"
+      - ".github/workflows/vita-facile-tests.yml"
+  pull_request:
+    paths:
+      - "vita-facile/**"
+      - ".github/workflows/vita-facile-tests.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install test dependencies
+        working-directory: vita-facile
+        run: npm install --no-audit --no-fund
+
+      - name: Run automated tests
+        working-directory: vita-facile
+        run: npm test
+
+      - name: Run browser end-to-end tests
+        working-directory: vita-facile
+        run: npm run test:e2e

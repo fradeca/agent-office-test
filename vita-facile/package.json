@@ -9,7 +9,9 @@
     "android:sync": "npm run prepare-www && npx cap sync android",
     "android:build": "npm run android:sync && cd android && gradlew.bat assembleDebug",
     "ios:add": "npm run prepare-www && npx cap add ios",
-    "ios:sync": "npm run prepare-www && npx cap sync ios"
+    "ios:sync": "npm run prepare-www && npx cap sync ios",
+    "test": "node tests/run-tests.js",
+    "test:e2e": "node tests/e2e-browser.js"
   },
   "dependencies": {
     "@capacitor/android": "^7.0.0",
@@ -17,6 +19,8 @@
     "@capacitor/ios": "^7.0.0"
   },
   "devDependencies": {
-    "@capacitor/cli": "^7.0.0"
+    "@capacitor/cli": "^7.0.0",
+    "fake-indexeddb": "^6.2.9",
+    "ws": "^8.18.0"
   }
 }

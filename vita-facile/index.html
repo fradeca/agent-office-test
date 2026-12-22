@@ -2,6 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' file: 'unsafe-inline'; style-src 'self' file: 'unsafe-inline'; img-src 'self' file: data: blob:; media-src 'self' file: data: blob:; font-src 'self' file: data:; connect-src 'self' file: https: http:; frame-src 'self' file:; worker-src 'self' file: blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0c131b">
   <meta name="description" content="VitaFacile: documenti, scadenze, casa, finanze, salute, famiglia, acquisti e garage in un'unica app. I tuoi dati restano sul dispositivo.">
@@ -26,7 +27,7 @@
       </div>
       <nav class="nav" id="navList"></nav>
       <div class="sidebar-foot">
-        <p class="foot-summary" id="footSummary">—</p>
+        <p class="foot-summary" id="footSummary">â€”</p>
         <button type="button" class="sidebar-profile" onclick="VF.openProfile()">
           <span class="sidebar-profile-ico" aria-hidden="true">&#9881;</span>
           <span><strong>Profilo e backup</strong><small>Dati locali, notifiche, AI</small></span>
@@ -64,9 +65,11 @@
   <div id="toastRoot" class="toast-root" aria-live="polite"></div>
   <noscript><p style="padding:24px;font-family:sans-serif">VitaFacile richiede JavaScript per funzionare.</p></noscript>
 
+  <script src="vendor/pdfjs/pdf.min.js"></script>
   <script src="js/util.js"></script>
   <script src="js/ui.js"></script>
   <script src="js/charts.js"></script>
+  <script src="js/crypto.js"></script>
   <script src="js/attachments.js"></script>
   <script src="js/files.js"></script>
   <script src="js/seed.js"></script>

@@ -1,9 +1,10 @@
 /* VitaFacile — service worker (PWA offline) */
-var CACHE = "vitafacile-v6";
+var CACHE = "vitafacile-v16";
 var ASSETS = [
   "./", "index.html", "styles.css", "manifest.webmanifest",
   "icons/icon-32.png", "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png",
-  "js/util.js", "js/ui.js", "js/charts.js", "js/attachments.js", "js/files.js", "js/seed.js", "js/store.js", "js/security.js", "js/sync.js",
+  "vendor/pdfjs/pdf.min.js", "vendor/pdfjs/pdf.worker.min.js",
+  "js/util.js", "js/ui.js", "js/charts.js", "js/crypto.js", "js/attachments.js", "js/files.js", "js/seed.js", "js/store.js", "js/security.js", "js/sync.js",
   "js/calc.js", "js/deadlines.js", "js/views-base.js", "js/views-dash.js", "js/views-work.js",
   "js/views-casa.js", "js/views-finanze.js", "js/views-salute.js", "js/views-famiglia.js",
   "js/views-acquisti.js", "js/views-calendario.js", "js/ai.js", "js/app.js",
@@ -46,16 +47,17 @@ self.addEventListener("fetch", function (ev) {
     );
     return;
   }
+  /* Rete prima, cache come riserva offline: evita di mescolare HTML nuovo e JS
+     vecchio dopo un aggiornamento dell'app. */
   ev.respondWith(
-    caches.match(req).then(function (cached) {
-      var network = fetch(req).then(function (res) {
-        if (res && res.ok) {
-          var copy = res.clone();
-          caches.open(CACHE).then(function (c) { c.put(req, copy); });
-        }
-        return res;
-      }).catch(function () { return cached; });
-      return cached || network;
+    fetch(req, { cache: "no-cache" }).then(function (res) {
+      if (res && res.ok) {
+        var copy = res.clone();
+        caches.open(CACHE).then(function (c) { c.put(req, copy); });
+      }
+      return res;
+    }).catch(function () {
+      return caches.match(req).then(function (hit) { return hit || undefined; });
     })
   );
 });

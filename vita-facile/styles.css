@@ -638,6 +638,22 @@ body.vf-locked{overflow:hidden}
 .ai-explain p{font-size:12.5px;line-height:1.6;color:var(--muted);margin-bottom:8px}
 .ai-explain p strong{color:var(--text)}
 
+/* ---------- dashboard: insight intelligenti ---------- */
+.insight-strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin:14px 0 2px}
+.insight-card{display:flex;align-items:flex-start;gap:10px;text-align:left;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 13px;color:var(--text);transition:.15s;font-family:inherit;cursor:pointer;min-width:0}
+.insight-card:hover{border-color:var(--accent);transform:translateY(-1px)}
+.insight-card.warn{border-color:rgba(251,77,109,.45);background:rgba(251,77,109,.06)}
+.insight-ico{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:var(--panel3);color:var(--accent);flex:0 0 auto}
+.insight-card.warn .insight-ico{color:#fb4d6d}
+.insight-ico svg{width:17px;height:17px}
+.insight-main{display:flex;flex-direction:column;min-width:0;line-height:1.3}
+.insight-main>span{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted2);font-weight:800}
+.insight-main strong{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.insight-main small{font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* ---------- chiave di recupero ---------- */
+.recovery-code{font-family:ui-monospace,Consolas,"Courier New",monospace;font-size:15px;letter-spacing:.05em;line-height:1.5;background:var(--panel3);border:1px dashed var(--line);border-radius:12px;padding:12px;margin:12px 0;text-align:center;word-break:break-all;user-select:all;-webkit-user-select:all}
+
 /* ---------- responsive ---------- */
 @media (max-width:1180px){
   .dash-grid{grid-template-columns:repeat(4,1fr)}
@@ -686,6 +702,15 @@ body.vf-locked{overflow:hidden}
   .modal-body,.modal-head,.modal-foot{padding-left:14px;padding-right:14px}
   .chat-head-actions .btn span{display:none}
   .toast-root{bottom:10px}
+  /* Usabilità mobile: target tattili più ampi e input a 16px (evita lo zoom automatico su iOS) */
+  .input,select.input,textarea.input{font-size:16px;min-height:44px}
+  .btn{min-height:44px;padding:11px 16px}
+  .btn-sm{min-height:38px;padding:8px 13px}
+  .icon-btn{width:44px;height:44px}
+  .settings-actions .btn{flex:1 1 auto}
+  .modal-foot .btn{flex:1 1 auto}
+  .lock-card .btn-block{min-height:48px;font-size:15px}
+  .consent-row{min-height:44px}
 }
 @media (max-width:480px){
   .grid-kpi,.grid-5,.grid-4{grid-template-columns:repeat(2,1fr);gap:10px}

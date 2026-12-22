@@ -1,0 +1,56 @@
+{
+  "name": "vitafacile-desktop",
+  "version": "1.0.0",
+  "description": "VitaFacile - app desktop per Windows (documenti, scadenze, finanze, casa, salute, famiglia)",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "prepare-app": "node build-app.js",
+    "start": "node build-app.js && electron .",
+    "pack:win": "node build-app.js && electron-builder --win --dir",
+    "dist:win": "node build-app.js && electron-builder --win nsis portable"
+  },
+  "license": "UNLICENSED",
+  "build": {
+    "appId": "it.vitafacile.app",
+    "productName": "VitaFacile",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "app/**/*",
+      "main.js",
+      "preload.js",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        },
+        {
+          "target": "portable",
+          "arch": ["x64"]
+        }
+      ],
+      "icon": "build/icon.png"
+    },
+    "portable": {
+      "artifactName": "VitaFacile-Portable.${ext}"
+    },
+    "nsis": {
+      "artifactName": "VitaFacile-Setup.${ext}",
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "VitaFacile"
+    }
+  },
+  "devDependencies": {
+    "electron": "45.7.0",
+    "electron-builder": "26.18.0"
+  }
+}

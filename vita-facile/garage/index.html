@@ -2,8 +2,9 @@
 <html lang="it">
 <head>
 <meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' file: 'unsafe-inline'; style-src 'self' file: 'unsafe-inline'; img-src 'self' file: data: blob:; media-src 'self' file: data: blob:; font-src 'self' file: data:; connect-src 'self' file: https: http:; frame-src 'self' file:; worker-src 'self' file: blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>Garage Manager Pro — Gestione veicoli personale</title>
+<title>Garage Manager Pro â€” Gestione veicoli personale</title>
 <meta name="description" content="Garage Manager Pro: veicoli, manutenzione, scadenze (assicurazione, revisione, tagliando, bollo), rifornimenti, spese, documenti e statistiche.">
 <meta name="theme-color" content="#0a0e13">
 <meta name="mobile-web-app-capable" content="yes">
@@ -22,9 +23,9 @@
       <div class="brand-mark" aria-hidden="true">GM</div>
       <div class="brand-text">
         <strong>Garage Manager</strong>
-        <span>PRO · Il tuo garage</span>
+        <span>PRO Â· Il tuo garage</span>
       </div>
-      <button class="icon-btn sidebar-close" id="sidebarClose" aria-label="Chiudi menu">✕</button>
+      <button class="icon-btn sidebar-close" id="sidebarClose" aria-label="Chiudi menu">âœ•</button>
     </div>
 
     <nav class="nav" id="mainNav">
@@ -41,7 +42,7 @@
     <div class="sidebar-foot">
       <div class="foot-card">
         <strong>Garage personale</strong>
-        <p id="footSummary">—</p>
+        <p id="footSummary">â€”</p>
         <div class="foot-actions">
           <button class="btn btn-ghost btn-sm" id="exportBtn" title="Esporta backup JSON">Esporta</button>
           <button class="btn btn-ghost btn-sm" id="importBtn" title="Importa backup JSON">Importa</button>
@@ -55,13 +56,13 @@
 
   <div class="main">
     <header class="topbar">
-      <button class="icon-btn menu-btn" id="menuBtn" aria-label="Apri menu">☰</button>
+      <button class="icon-btn menu-btn" id="menuBtn" aria-label="Apri menu">â˜°</button>
       <div class="page-head">
         <h1 id="pageTitle">Panoramica</h1>
         <p id="pageSub">Benvenuto nel tuo garage</p>
       </div>
       <div class="header-actions">
-        <div class="vehicle-chip" id="vehicleChip" title="La tua auto"><span data-ico="car"></span><span id="vehicleChipText">—</span></div>
+        <div class="vehicle-chip" id="vehicleChip" title="La tua auto"><span data-ico="car"></span><span id="vehicleChipText">â€”</span></div>
         <button class="icon-btn bell-btn" id="bellBtn" aria-label="Notifiche scadenze" title="Notifiche e promemoria">
           <span data-ico="bell"></span>
           <span class="bell-badge" id="bellBadge" hidden></span>

@@ -29,6 +29,80 @@
   function daysTxt(days) { return Ch.fmtDays(days); }
   function nowTime() { return new Date().toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" }); }
 
+  /* Riconosce domande su singole voci del cedolino (es. "INCREM. ASSOG.5% cos'è"). */
+  var VOCE_STOP = { "cosa": 1, "cos": 1, "che": 1, "come": 1, "significa": 1, "vuol": 1, "dire": 1, "e": 1, "ed": 1, "il": 1, "lo": 1, "la": 1, "i": 1, "gli": 1, "le": 1, "un": 1, "uno": 1, "una": 1, "di": 1, "da": 1, "in": 1, "con": 1, "su": 1, "per": 1, "tra": 1, "fra": 1, "del": 1, "dello": 1, "della": 1, "dei": 1, "degli": 1, "delle": 1, "al": 1, "allo": 1, "alla": 1, "ai": 1, "agli": 1, "alle": 1, "dal": 1, "dalla": 1, "nel": 1, "nella": 1, "nei": 1, "negli": 1, "nelle": 1, "questo": 1, "questa": 1, "questi": 1, "queste": 1, "mio": 1, "mia": 1, "miei": 1, "mie": 1, "ultimo": 1, "ultima": 1, "ultimi": 1, "ultime": 1, "mese": 1, "busta": 1, "cedolino": 1, "voce": 1, "voci": 1, "spiega": 1, "spiegami": 1, "dimmi": 1, "dammi": 1, "info": 1, "informazioni": 1, "quanto": 1, "vale": 1, "valore": 1, "importo": 1, "dove": 1, "si": 1, "trova": 1, "compare": 1, "colonna": 1, "statistiche": 1, "statistica": 1, "non": 1, "ho": 1, "capito": 1, "bene": 1, "richiesta": 1, "aiuto": 1, "mi": 1, "ti": 1, "ci": 1, "no": 1, "sul": 1, "sulla": 1, "sullo": 1, "sugli": 1, "sulle": 1, "essere": 1, "sono": 1, "perche": 1 };
+  function voceTokens(s) {
+    return U.norm(s).replace(/[^a-z0-9]+/g, " ").split(" ").filter(function (t) { return t.length >= 2 && !VOCE_STOP[t]; });
+  }
+  function voceMatch(q, voci) {
+    var qt = voceTokens(q);
+    if (!qt.length) return null;
+    var best = null, bestScore = 0;
+    (voci || []).forEach(function (v) {
+      var dt = voceTokens(v && v.descrizione);
+      var shared = 0, strong = false;
+      qt.forEach(function (t) {
+        var hit = dt.some(function (d) {
+          return t === d || (t.length >= 4 && d.length >= 4 && (t.indexOf(d) === 0 || d.indexOf(t) === 0));
+        });
+        if (hit) { shared++; if (t.length >= 5) strong = true; }
+      });
+      var score = shared + (strong ? 2 : 0);
+      if ((shared >= 2 || strong) && score > bestScore) { best = v; bestScore = score; }
+    });
+    return best;
+  }
+  function voceMeaning(desc) {
+    var d = U.norm(desc);
+    if (/increm.*assog|assog.*5/.test(d)) return "è una voce **informativa** legata all'imposta sostitutiva del 5% prevista dalla Legge 199/2025 sugli incrementi retributivi: indica la parte di retribuzione assoggettata a questa imposta agevolata. Compare nella colonna STATISTICHE, quindi non è una trattenuta né un importo extra che cambia il netto: serve per il calcolo fiscale del datore/consulente.";
+    if (/increm.*mesi.*5/.test(d)) return "è una voce **informativa** che indica la quota mensile/periodo dell'incremento retributivo assoggettato all'imposta sostitutiva del 5% (Legge 199/2025). Compare nella colonna STATISTICHE: non è una trattenuta e non modifica direttamente il netto.";
+    if (/ulteriore\s+detraz/.test(d)) return "è un'**ulteriore detrazione fiscale mensile** riconosciuta in busta: riduce l'IRPEF trattenuta ed è già compresa nel calcolo dell'IRPEF del cedolino. È una voce informativa/di calcolo, non una competenza tassata né una trattenuta.";
+    if (/quota\s+tfr/.test(d)) return "è l'**accantonamento mensile del TFR** (trattamento di fine rapporto): non è una trattenuta e non entra nel netto mensile, ma si accumula come TFR maturato che riceverai alla fine del rapporto (salvo anticipi).";
+    if (/ticket|restaurant/.test(d)) return "sono i **buoni pasto / ticket restaurant**: un benefit/voce informativa del cedolino. Di norma non è una trattenuta e non concorre al lordo tassabile entro i limiti di legge.";
+    if (/trasfert/.test(d)) return "è il **rimborso/indennità di trasferta**: nel cedolino è tra le competenze e concorre al totale lordo (le eventuali quote esenti sono gestite dal datore di lavoro).";
+    if (/rata\s+addiz|addiz.*regional/.test(d)) return "è la **rata mensile dell'addizionale regionale all'IRPEF**: è una trattenuta che riduce il netto.";
+    if (/straord/.test(d)) return "sono le **ore di straordinario** (retribuzione maggiorata per lavoro oltre l'orario normale): sono una competenza già inclusa nel totale lordo.";
+    if (/fest.*non\s+goduta|ex\s+festiv/.test(d)) return "è l'**indennità per festività non godute o lavorate**: è una competenza inclusa nel totale lordo.";
+    if (/lavoro\s+ordinario/.test(d)) return "è la **retribuzione ordinaria** per le ore lavorate nel mese: è la voce principale delle competenze e concorre al totale lordo.";
+    if (/quattordicesim/.test(d)) return "è la **quattordicesima mensilità**: una competenza aggiuntiva inclusa nel totale lordo.";
+    if (/somma\s+art.*207/.test(d)) return "è una **somma/bonus non imponibile** prevista dalla Legge 207/2024: compare tra le competenze ma non è tassata e viene aggiunta al netto come voce extra.";
+    if (/paga\s+base|indennit/.test(d)) return "è la **retribuzione base/indennità** prevista dal contratto: è una competenza che concorre al totale lordo.";
+    if (/addiz.*comunal/.test(d)) return "è l'**addizionale comunale all'IRPEF**: una trattenuta che riduce il netto.";
+    if (/irpef/.test(d)) return "è l'**IRPEF** (imposta sul reddito delle persone fisiche) trattenuta in busta: riduce il netto.";
+    if (/contribut/.test(d)) return "sono i **contributi previdenziali** a carico del lavoratore: riducono il netto e servono per pensione e tutele.";
+    if (/acconto/.test(d)) return "è un **acconto** trattenuto o versato in busta: verifica nel dettaglio se si tratta di acconto IRPEF o altra voce.";
+    if (/prestito/.test(d)) return "è la **rata/rimborso di un prestito** trattenuta in busta: riduce il netto.";
+    if (/sindac|covelco/.test(d)) return "è una **trattenuta associativa/sindacale** (contributo sindacale o COVELCO): riduce il netto.";
+    if (/arr\.?\s*prec|arretrat/.test(d)) return "sono **arretrati/competenze di periodi precedenti** riportati nel cedolino.";
+    if (/conguaglio/.test(d)) return "è un **conguaglio fiscale** (IRPEF o addizionali) calcolato in busta: può aumentare o ridurre il netto.";
+    if (/premio|bonus|produttiv/.test(d)) return "è un **premio/bonus** riconosciuto in busta: se imponibile concorre al lordo.";
+    if (/quota\s+tfr|tfr/.test(d)) return "è una voce relativa al **TFR**: un accantonamento, non una trattenuta e non fa parte del netto mensile.";
+    return "";
+  }
+  function explainPayslipVoce(v, p, prev) {
+    var tipoTxt = v.tipo === "trattenuta" ? "trattenuta" : (v.tipo === "info" ? "voce informativa/di calcolo" : "competenza");
+    var amount = Math.abs(U.num(v.importo));
+    var lines = ["**" + v.descrizione + "** — " + U.eur(amount) + " (" + tipoTxt + ")."];
+    var meaning = voceMeaning(v.descrizione);
+    if (meaning) lines.push("In parole semplici: " + meaning);
+    else if (v.tipo === "trattenuta") lines.push("È una trattenuta: riduce il netto rispetto al lordo.");
+    else if (v.tipo === "info") lines.push("È una voce informativa/di calcolo: non modifica direttamente il netto, serve a documentare il calcolo del cedolino.");
+    else lines.push("È una competenza: concorre al totale lordo della busta paga.");
+    if (v.tipo === "trattenuta") lines.push("Effetto sul netto: **riduce** il netto.");
+    else if (v.tipo === "competenza") lines.push("Effetto sul netto: è **inclusa nel lordo** e quindi contribuisce al netto dopo contributi e trattenute.");
+    else lines.push("Effetto sul netto: **nessun effetto diretto**, è già gestita nel calcolo del cedolino.");
+    if (prev && prev.voci) {
+      var same = prev.voci.filter(function (x) { return U.norm(x.descrizione) === U.norm(v.descrizione); })[0];
+      if (same) {
+        var diff = Math.round((U.num(v.importo) - U.num(same.importo)) * 100) / 100;
+        lines.push("Confronto con " + U.monthLabel(prev.anno + "-" + String(prev.mese).padStart(2, "0"), true) + ": " + U.eur(Math.abs(U.num(same.importo))) + " → " + U.eur(amount) + (diff ? " (" + (diff > 0 ? "+" : "-") + U.eur(Math.abs(diff)) + ")" : " (invariata)") + ".");
+      }
+    }
+    lines.push("Nell'ultima busta paga (" + U.monthLabel(p.anno + "-" + String(p.mese).padStart(2, "0"), true) + "): lordo " + U.eur(U.num(p.lordo)) + ", netto " + U.eur(U.num(p.netto)) + ", IRPEF " + U.eur(U.num(p.irpef)) + ".");
+    lines.push("Per un parere ufficiale su calcoli o conguagli fai verificare il cedolino dal consulente del lavoro.");
+    return lines;
+  }
+
   /* I record derivati restano di proprietà della sezione di origine: l'AI può
      usarli solo se quella sezione è autorizzata, anche quando compaiono in
      Documenti o Finanze. */
@@ -58,7 +132,21 @@
     var d = db();
     if (can("lavoro")) {
       var w = C.workSummary();
-      ctx.dati.lavoro = { azienda: w.profile.azienda, contratto: w.profile.contratto, ral: w.profile.ral, ultima_busta_paga: w.latest ? { mese: w.latest.mese, anno: w.latest.anno, lordo: w.latest.lordo, netto: w.latest.netto, contributi: w.latest.contributi, trattenute: w.latest.trattenute, tfr: w.latest.tfr, ferie: w.latest.ferie, permessi: w.latest.permessi } : null, netto_ytd: w.ytdNetto, lordo_ytd: w.ytdLordo };
+      function payCtx(x) {
+        return {
+          mese: x.mese, anno: x.anno, lordo: x.lordo, netto: x.netto, contributi: x.contributi, trattenute: x.trattenute,
+          irpef: x.irpef, tfr: x.tfr, extra_netto: x.extraNetto || 0, ferie: x.ferie, permessi: x.permessi,
+          straordinario_ore: x.straordinarioOre, straordinario_importo: x.straordinarioImporto,
+          azienda: x.azienda || "", voci: (x.voci || []).slice(0, 20).map(function (v) { return { descrizione: v.descrizione, importo: v.importo, tipo: v.tipo }; })
+        };
+      }
+      ctx.dati.lavoro = {
+        azienda: w.profile.azienda, contratto: w.profile.contratto, ccnl: w.profile.ccnl, livello: w.profile.livello, ral: w.profile.ral,
+        ultima_busta_paga: w.latest ? payCtx(w.latest) : null,
+        buste_paga_recenti: w.payslips.slice(0, 6).map(payCtx),
+        analisi_ultima_busta_paga: w.latest && VF.views && VF.views.payslipReport ? VF.views.payslipReport(w.latest, true) : null,
+        netto_ytd: w.ytdNetto, lordo_ytd: w.ytdLordo, contributi_ytd: w.ytdContributi, trattenute_ytd: w.ytdTrattenute
+      };
     }
     if (can("finanze")) {
       var f = C.financeMonth(null, allowedRecord), y = C.financeYear(new Date().getFullYear(), allowedRecord), r = C.recurring();
@@ -140,12 +228,14 @@
         "È una stima semplificata: il cedolino reale dipende da CCNL, addizionali locali e conguagli."
       ]);
     }
-    if (/busta paga|stipendio|cedolin|netto|lordo|tfr|ferie|contribut|ral/.test(n)) return answerWork();
+    var latestPs = C.workSummary().latest;
+    if ((latestPs && voceMatch(q, latestPs.voci)) || /busta paga|stipendio|cedolin|netto|lordo|\btfr\b|ferie|permess|contribut|\bral\b|irpef|inps|addizional|detrazion|assog|increm|tickets?|trasfert|straordin|tredicesim|13esima|quattordicesim|trattenut|imponibil|conguaglio/.test(n)) return answerWork(q);
+    if (/salute|sanitari|visit|refert|farmac|certificat|vaccin|medic|dentist|oculist/.test(n)) return answerHealth();
+    if (/\bauto\b|macchina|garage|motore|assicurazione|bollo|revisione|tagliando|carburante|veicol|patente/.test(n) && /cost|spes|spend|quanto|manutenz|ann[oa]|totale/.test(n)) return answerGarage();
     if (/quanto ho speso|spese|speso|budget|risparmi|saldo|finanz|abbonament|rate|prestit/.test(n)) return answerFinance();
     if (/document|passaporto|carta d.identita|tessera sanitaria|codice fiscale/.test(n)) return answerDocuments();
     if (/fisco|fiscal|tasse|730|certificazione unica|\bcu\b|f24|irpef|detra|rimbors|impost/.test(n)) return answerTax();
     if (/bollett|consum|mutuo|affitto|manutenzion|caldaia|condomin|utenze|casa/.test(n)) return answerHouse();
-    if (/salute|sanitari|visit|refert|farmac|certificat|vaccin|medic|dentist|oculist/.test(n)) return answerHealth();
     if (/famiglia|figli|scuola|attivita|spesa condivisa|partner|genitori/.test(n)) return answerFamily();
     if (/garanzia|acquist|prodotto|riparazion|scontrino|lavatrice|macbook|elettrodomestic/.test(n)) return answerPurchases();
     if (/\bauto\b|macchina|garage|motore|assicurazione|bollo|revisione|tagliando|carburante|veicol|patente/.test(n)) return answerGarage();
@@ -168,6 +258,10 @@
     if (late.length) lines.push("Attenzione: **" + late.length + "** scadenze risultano già scadute. Apri il calendario per completarle o posticiparle.");
     var week = all.filter(function (i) { return i.days != null && i.days >= 0 && i.days <= 7; }).length;
     lines.push(week ? "Nei prossimi 7 giorni hai **" + week + "** impegni." : "Nessun impegno nei prossimi 7 giorni.");
+    var month = all.filter(function (i) { return i.days != null && i.days >= 0 && i.days <= 30; });
+    if (month.length) {
+      lines.push("Nei prossimi 30 giorni (" + month.length + "): " + month.slice(0, 6).map(function (i) { return i.titolo + " " + U.fmtDate(i.data); }).join("; ") + (month.length > 6 ? "; …" : "") + ".");
+    } else lines.push("Nessuna scadenza nei prossimi 30 giorni.");
     return fmtList(lines);
   }
   function answerFinance() {
@@ -196,24 +290,112 @@
     ];
     return fmtList(lines);
   }
-  function answerWork() {
+  function answerPayslipCheck(p, prev) {
+    function r2(v) { return Math.round(U.num(v) * 100) / 100; }
+    var month = U.monthLabel(p.anno + "-" + String(p.mese).padStart(2, "0"), true);
+    var lordo = U.num(p.lordo), netto = U.num(p.netto), contributi = U.num(p.contributi), trattenute = U.num(p.trattenute);
+    var irpef = U.num(p.irpef), tfr = U.num(p.tfr), extra = U.num(p.extraNetto);
+    var ratio = lordo > 0 ? netto / lordo * 100 : 0;
+    var cRate = lordo > 0 ? contributi / lordo * 100 : 0;
+    var tRate = lordo > 0 ? trattenute / lordo * 100 : 0;
+    var eq = r2(lordo - contributi - trattenute + extra);
+    var diff = r2(eq - netto);
+    var issues = [], ok = [];
+    if (!(lordo > 0) || !(netto > 0)) {
+      issues.push("Lordo o netto mancanti/non validi: controlla i dati della busta paga.");
+    } else {
+      if (Math.abs(diff) <= Math.max(1, lordo * 0.01)) {
+        ok.push("Il conto torna: " + U.eur(lordo) + " - " + U.eur(contributi) + " - " + U.eur(trattenute) + (extra ? " + " + U.eur(extra) : "") + " = " + U.eur(eq) + ", uguale al netto di " + U.eur(netto) + ".");
+      } else {
+        issues.push("I conti non tornano: lordo meno contributi e trattenute" + (extra ? " più " + U.eur(extra) + " di voci extra" : "") + " dà " + U.eur(eq) + ", mentre il netto è " + U.eur(netto) + " (differenza " + U.eur(Math.abs(diff)) + "). Controlla i valori estratti o eventuali voci una tantum.");
+      }
+      if (cRate >= 5 && cRate <= 16) ok.push("Contributi al " + U.pct(cRate) + " del lordo: in linea con la quota tipica del dipendente (circa 9,19%, varia con CCNL, fondi e apprendistato).");
+      else issues.push("Contributi al " + U.pct(cRate) + " del lordo: fuori dall'intervallo abituale 5-16%, controlla la voce contributi.");
+      if (tRate >= 0 && tRate <= 50) ok.push("Trattenute fiscali e altre al " + U.pct(tRate) + " del lordo" + (irpef > 0 ? ", di cui IRPEF " + U.eur(irpef) : "") + ".");
+      else issues.push("Trattenute al " + U.pct(tRate) + " del lordo: superano il 50%, controlla IRPEF, addizionali e conguagli.");
+      if (ratio >= 55 && ratio <= 95) ok.push("Netto pari al " + U.pct(ratio) + " del lordo: rapporto nella norma (in genere circa 65-85%).");
+      else issues.push("Netto pari al " + U.pct(ratio) + " del lordo: fuori dall'intervallo abituale 65-85%, verifica importi e voci.");
+      if (netto > lordo + extra + 0.01) issues.push("Il netto supera il lordo (più le eventuali voci extra): verifica i dati.");
+    }
+    if (extra) ok.push("Voci extra nel netto: " + (extra > 0 ? "+" : "") + U.eur(extra) + " (bonus non imponibili, arrotondamenti o conguagli già compresi nel netto).");
+    if (tfr > 0) ok.push("TFR accantonato: " + U.eur(tfr) + " (non è una trattenuta e non entra nel netto mensile).");
+    if (U.num(p.ferie) < 0) issues.push("Ferie residue negative (" + p.ferie + " giorni): possibile che siano state godute in anticipo o che manchi un riporto; verifica con il datore.");
+    else ok.push("Ferie residue: " + p.ferie + " giorni" + (U.num(p.permessi) ? ", permessi residui " + p.permessi + " ore" : "") + ".");
+    if ((U.num(p.straordinarioOre) > 0) !== (U.num(p.straordinarioImporto) > 0)) {
+      issues.push("Straordinari: ore e importo non sono entrambi valorizzati (" + p.straordinarioOre + " ore / " + U.eur(p.straordinarioImporto) + ").");
+    } else if (U.num(p.straordinarioOre) > 0) {
+      ok.push("Straordinari: " + p.straordinarioOre + " ore per " + U.eur(p.straordinarioImporto) + ", già inclusi nel lordo.");
+    }
+    var voci = p.voci || [];
+    var realVoci = voci.filter(function (v) {
+      return v && v.descrizione && !/^Paga base e indennit|^Straordinari$|^Contributi previdenziali$|^IRPEF e addizionali$/.test(v.descrizione);
+    });
+    if (voci.length && realVoci.length) ok.push("Voci analitiche lette dal PDF: " + voci.length + " voci del cedolino.");
+    else issues.push("Voci analitiche del cedolino non disponibili (dati letti in modo sintetico): per un controllo voce per voce ricarica il PDF originale.");
+    if (prev && U.num(prev.lordo) > 0) {
+      var dNet = r2(netto - U.num(prev.netto));
+      var pctNet = U.num(prev.netto) ? dNet / U.num(prev.netto) * 100 : 0;
+      var prevLabel = U.monthLabel(prev.anno + "-" + String(prev.mese).padStart(2, "0"), true);
+      if (Math.abs(pctNet) <= 5) ok.push("Confronto con " + prevLabel + ": netto " + (dNet >= 0 ? "+" : "-") + U.eur(Math.abs(dNet)) + " (" + (dNet >= 0 ? "+" : "-") + U.pct(Math.abs(pctNet)) + "), variazione contenuta.");
+      else issues.push("Confronto con " + prevLabel + ": netto " + (dNet >= 0 ? "+" : "-") + U.eur(Math.abs(dNet)) + " (" + (dNet >= 0 ? "+" : "-") + U.pct(Math.abs(pctNet)) + "), oltre il 5%: controlla straordinari, conguagli, premi o voci una tantum.");
+    }
+    var lines = [];
+    if (!issues.length) lines.push("Sì, secondo i dati letti dal PDF la busta paga di **" + month + "** è **coerente**: i conti tornano e i valori sono nella norma.");
+    else lines.push("La busta paga di **" + month + "** è **in gran parte coerente**, ma ci sono " + issues.length + " punto/i da verificare.");
+    if (ok.length) { lines.push(""); lines.push("Cosa torna:"); ok.forEach(function (x) { lines.push("- " + x); }); }
+    if (issues.length) { lines.push(""); lines.push("Da verificare:"); issues.forEach(function (x) { lines.push("- " + x); }); }
+    lines.push("");
+    lines.push("Nota: è un controllo automatico dei numeri e delle percentuali del cedolino, non una certificazione fiscale. Per un parere ufficiale fai verificare la busta paga dal consulente del lavoro.");
+    return lines;
+  }
+  function answerWork(q) {
     var g = gate(["lavoro"]);
     if (g) return g;
     var s = C.workSummary(), p = s.latest;
     if (!p) return "Non ci sono buste paga archiviate. Puoi caricarne una dalla sezione Lavoro: resterà solo sul tuo dispositivo.";
-    var ratio = p.lordo > 0 ? p.netto / p.lordo * 100 : 0;
-    var lines = [
-      "Ultima busta paga: **" + U.monthLabel(p.anno + "-" + String(p.mese).padStart(2, "0"), true) + "**.",
-      "- Lordo: **" + U.eur(p.lordo) + "**",
-      "- Contributi: **" + U.eur(p.contributi) + "** (" + U.pct(p.lordo ? p.contributi / p.lordo * 100 : 0) + " del lordo)",
-      "- Trattenute fiscali e altre: **" + U.eur(p.trattenute) + "**",
-      "- Netto: **" + U.eur(p.netto) + "** (" + U.pct(ratio) + " del lordo)",
-      "- TFR maturato: **" + U.eur(p.tfr) + "** · ferie " + p.ferie + " gg · permessi " + p.permessi + " h",
+    var n = U.norm(q || ""), month = U.monthLabel(p.anno + "-" + String(p.mese).padStart(2, "0"), true);
+    var lordo = U.num(p.lordo), netto = U.num(p.netto), contributi = U.num(p.contributi), trattenute = U.num(p.trattenute);
+    var irpef = U.num(p.irpef), tfr = U.num(p.tfr);
+    var ratio = lordo > 0 ? netto / lordo * 100 : 0;
+    var prev = s.payslips[1] || null;
+    var voceQ = voceMatch(q, p.voci || []);
+    if (voceQ) return fmtList(explainPayslipVoce(voceQ, p, prev));
+    if (/corrett|giust|torn|quadr|anomal|error|sbagliat|verific|controll|coeren|sensat|secondo te|ti sembra|va bene|tutto ok|regolare/.test(n)) return fmtList(answerPayslipCheck(p, prev));
+    var lead = [];
+    if (prev && /scors|precedent|calat|aumentat|diminuit|variazion|confront|mese\s+prima|rispetto\s+a/.test(n)) {
+      var dNet = Math.round((netto - U.num(prev.netto)) * 100) / 100;
+      var prevMonth = U.monthLabel(prev.anno + "-" + String(prev.mese).padStart(2, "0"), true);
+      var pctTxt = U.num(prev.netto) ? " (" + (dNet >= 0 ? "+" : "-") + U.pct(Math.abs(dNet / U.num(prev.netto) * 100)) + ")" : "";
+      lead.push("Confronto con **" + prevMonth + "**: il netto è " + (dNet >= 0 ? "aumentato" : "diminuito") + " di **" + U.eur(Math.abs(dNet)) + "**" + pctTxt + ", passando da " + U.eur(U.num(prev.netto)) + " a " + U.eur(netto) + ".");
+      var dLordo = Math.round((lordo - U.num(prev.lordo)) * 100) / 100;
+      var dTratt = Math.round((trattenute - U.num(prev.trattenute)) * 100) / 100;
+      var dContr = Math.round((contributi - U.num(prev.contributi)) * 100) / 100;
+      lead.push("Le variazioni sono: lordo " + (dLordo >= 0 ? "+" : "-") + U.eur(Math.abs(dLordo)) + ", contributi " + (dContr >= 0 ? "+" : "-") + U.eur(Math.abs(dContr)) + ", trattenute " + (dTratt >= 0 ? "+" : "-") + U.eur(Math.abs(dTratt)) + ". Se il netto cambia molto, controlla straordinari, conguagli, premi o trattenute una tantum.");
+    }
+    if (/netto/.test(n)) lead.push("Il **netto** dell'ultima busta paga (" + month + ") è **" + U.eur(netto) + "**, pari al **" + U.pct(ratio) + "** del lordo di " + U.eur(lordo) + ".");
+    if (/lordo|competenze/.test(n)) lead.push("Il **lordo** (totale competenze) è **" + U.eur(lordo) + "**: da qui si tolgono contributi (" + U.eur(contributi) + ") e trattenute (" + U.eur(trattenute) + ")" + (U.num(p.extraNetto) ? " e si aggiungono " + U.eur(U.num(p.extraNetto)) + " di voci extra" : "") + " per arrivare al netto di " + U.eur(netto) + ".");
+    if (/contribut|inps/.test(n)) lead.push("I **contributi previdenziali** sono **" + U.eur(contributi) + "** (" + U.pct(lordo > 0 ? contributi / lordo * 100 : 0) + " del lordo): è la quota a carico del lavoratore versata all'INPS/ente previdenziale, serve per pensione e tutele e non è una tassa.");
+    if (/trattenut|ritenut|irpef|tasse|fisco|addizional/.test(n)) lead.push("Le **trattenute** sono **" + U.eur(trattenute) + "** (" + U.pct(lordo > 0 ? trattenute / lordo * 100 : 0) + " del lordo)" + (irpef > 0 ? ", di cui **" + U.eur(irpef) + "** di IRPEF" : "") + ". Comprendono l'IRPEF trattenuta dal datore di lavoro ed eventuali addizionali regionali/comunali o altre ritenute.");
+    if (/\btfr\b|fine\s+rapporto/.test(n)) lead.push("Il **TFR maturato** è **" + U.eur(tfr) + "**: non è incluso nel netto mensile, è la quota accantonata dal datore di lavoro e verrà corrisposta alla fine del rapporto (salvo anticipi).");
+    if (/ferie|permess/.test(n)) lead.push("Hai **" + U.esc(p.ferie) + " giorni** di ferie residue e **" + U.esc(p.permessi) + " ore** di permessi residui.");
+    if (/straordinari/.test(n)) lead.push(U.num(p.straordinarioOre) || U.num(p.straordinarioImporto) ? "Gli **straordinari** sono **" + U.esc(p.straordinarioOre) + " ore** per **" + U.eur(p.straordinarioImporto) + "**, già compresi nel lordo." : "Nell'ultima busta paga non risultano ore di straordinario.");
+    var lines = lead.slice();
+    if (VF.views && VF.views.payslipReport) {
+      if (s.payslips.length > 1 && !lead.length) lines.push("Hai **" + s.payslips.length + "** buste paga archiviate; l'analisi qui sotto è sull'ultima (" + month + ").");
+      if (lines.length) lines.push("");
+      return fmtList(lines.concat(VF.views.payslipReport(p, true)));
+    }
+    var fallback = [
+      "Ultima busta paga: **" + month + "**.",
+      "- Lordo: **" + U.eur(lordo) + "**",
+      "- Contributi: **" + U.eur(contributi) + "** (" + U.pct(lordo ? contributi / lordo * 100 : 0) + " del lordo)",
+      "- Trattenute fiscali e altre: **" + U.eur(trattenute) + "**",
+      "- Netto: **" + U.eur(netto) + "** (" + U.pct(ratio) + " del lordo)",
+      "- TFR maturato: **" + U.eur(tfr) + "** · ferie " + p.ferie + " gg · permessi " + p.permessi + " h",
       p.straordinarioOre ? "- Straordinari: " + p.straordinarioOre + " ore per " + U.eur(p.straordinarioImporto) + "." : "",
-      p.note ? "Nota del cedolino: " + p.note : "",
       "In sintesi, la differenza tra lordo e netto è data da contributi e imposte. Se il netto cambia molto rispetto ai mesi precedenti, controlla straordinari, conguagli o trattenute una tantum."
     ];
-    return fmtList(lines);
+    return fmtList(lead.concat(lead.length ? [""] : [], fallback));
   }
   function answerDocuments() {
     var g = gate(["documenti"]);
@@ -376,6 +558,9 @@
     if (cfg.provider === "local") return null;
     var ctx = buildContext();
     var system = "Sei l'assistente personale di VitaFacile, un'app italiana per gestire vita quotidiana, documenti e scadenze. Rispondi in italiano, in modo chiaro e conciso, usando elenchi quando utile. Usa esclusivamente i dati forniti nel contesto: non inventare importi, date o documenti. Se un dato non è presente o la sezione non è autorizzata, dillo esplicitamente. Non fornire diagnosi mediche né consulenza fiscale o legale definitiva: suggerisci di verificare con un professionista. Oggi è " + U.todayISO() + ". Dati autorizzati dall'utente (JSON):\n" + JSON.stringify(ctx);
+    if (/busta paga|stipendio|cedolin|netto|lordo|tfr|ferie|contribut|ral/.test(U.norm(question))) {
+      system += "\nLa domanda riguarda la busta paga: spiega in modo semplice ogni voce (lordo, contributi, trattenute/IRPEF, netto, TFR, ferie/permessi), calcola le percentuali sul lordo, confronta con le mensilità precedenti se presenti in buste_paga_recenti, segnala eventuali anomalie o dati mancanti. Usa i numeri esatti del contesto e non inventare voci.";
+    }
     var messages = [{ role: "system", content: system }];
     var hist = cfg.history.slice(-6).filter(function (m) { return m.role === "user" || m.role === "assistant"; });
     hist.forEach(function (m) { messages.push({ role: m.role, content: m.text }); });
@@ -426,9 +611,35 @@
     A.ask(q);
     return false;
   };
+  var externalAck = false;
+  A.confirmExternal = function () {
+    var cfg = ai(), scopes = authorizedScopes();
+    var names = VF.sections.filter(function (s) { return scopes.indexOf(s.key) >= 0; }).map(function (s) { return s.label; });
+    var body = '<div class="modal-body">' +
+      '<p class="confirm-text">Stai per inviare dati a un <strong>provider AI esterno</strong>.</p>' +
+      '<ul class="backup-summary"><li><strong>Destinazione:</strong> ' + U.esc(cfg.endpoint || cfg.provider) + '</li>' +
+      '<li><strong>Modello:</strong> ' + U.esc(cfg.model || "—") + '</li>' +
+      '<li><strong>Sezioni inviate:</strong> ' + U.esc(names.join(", ") || "nessuna") + '</li></ul>' +
+      '<p class="small mut">Il contesto autorizzato (importi, date, documenti e testi delle sezioni selezionate) lascia il dispositivo e viene inviato all\'endpoint indicato. Con il motore locale nessun dato esce dal dispositivo.</p></div>' +
+      '<div class="modal-foot"><button type="button" class="btn btn-ghost" onclick="VF.closeModal()">Annulla</button>' +
+      '<button type="button" class="btn btn-primary" onclick="VF.closeModal();VF.ai.allowExternal()">' + UI.ico("external") + ' Invia comunque</button></div>';
+    UI.openModal("Invio a provider esterno", "Conferma destinazione dei dati", body, "", { wide: true });
+  };
+  A.allowExternal = function () {
+    externalAck = true;
+    var q = A._pendingQ;
+    A._pendingQ = null;
+    if (q) A.ask(q);
+  };
   A.ask = function (q) {
     if (!q) return;
     if (VF.aiBusy) { UI.toast("Attendi la risposta in corso.", "err"); return; }
+    var preCfg = ai();
+    if (preCfg.provider !== "local" && confirmed() && !externalAck) {
+      A._pendingQ = q;
+      A.confirmExternal();
+      return;
+    }
     pushMessage("user", q);
     VF.aiBusy = true;
     V.render();
@@ -489,6 +700,7 @@
       title: "Impostazioni assistente", sub: "Motore di risposta e connessione", fields: fields, wide: true, keepSecretEmpty: true, submitLabel: "Salva impostazioni",
       onSubmit: function (data) {
         cfg.provider = data.provider;
+        externalAck = false;
         cfg.endpoint = data.endpoint || "";
         cfg.model = data.model || "";
         if (data.apiKey) cfg.apiKey = data.apiKey;
@@ -630,15 +842,16 @@
     var providerLabel = cfg.provider === "local" ? "Motore locale" : cfg.provider === "ollama" ? "Ollama · " + (cfg.model || "") : "API esterna · " + (cfg.model || "");
     var msgs = hist.length ? hist.map(messageHTML).join("") : '<div class="chat-welcome"><div class="chat-welcome-ico">' + UI.ico("bot") + '</div><h3>Ciao, sono il tuo assistente VitaFacile</h3><p>Posso leggere le sezioni che autorizzi e aiutarti con scadenze, spese, buste paga, documenti, fisco, casa, salute, famiglia, acquisti e garage. I dati restano sul tuo dispositivo, salvo il provider esterno che scegli tu.</p></div>';
     var typing = VF.aiBusy ? '<div class="chat-msg bot"><span class="chat-avatar">' + UI.ico("bot") + '</span><div class="chat-bubble typing"><span></span><span></span><span></span></div></div>' : "";
-    var samples = ["Cosa devo fare questa settimana?", "Quanto ho speso questo mese?", "Spiegami l'ultima busta paga", "Quali documenti stanno per scadere?", "Come va l'auto?", "Riassumi la mia situazione"];
+    var samples = ["Cosa devo fare nei prossimi 30 giorni?", "Quanto ho speso questo mese?", "Spiegami l'ultima busta paga", "Secondo te è corretta la busta paga?", "Quanto mi costa l'auto?", "Quanto ho speso in salute quest'anno?", "Quali documenti stanno per scadere?", "Riassumi la mia situazione"];
     var banner = !cfg.consentConfirmed ? '<div class="ai-lock-banner">' + UI.ico("lock") + "<div><strong>Accesso ai dati non ancora autorizzato</strong><span>Scegli le sezioni a destra e conferma per ricevere risposte personalizzate. Fino ad allora posso spiegarti come funziono.</span></div></div>" : "";
+    var externalBanner = cfg.provider !== "local" ? '<div class="ai-lock-banner" style="border-bottom-color:rgba(251,77,109,.45);background:rgba(251,77,109,.08)">' + UI.ico("external") + '<div><strong>Provider AI esterno: ' + U.esc(cfg.endpoint || cfg.provider) + '</strong><span>A ogni domanda il contesto delle sezioni autorizzate viene inviato fuori dal dispositivo. Usa solo servizi di cui ti fidi.</span></div></div>' : "";
     return '<div class="ai-layout"><section class="card chat-card"><div class="chat-head"><div class="chat-title"><span class="chat-logo">' + UI.ico("bot") + '</span><div><h3>Assistente AI</h3><p class="card-sub">' + U.esc(providerLabel) + (cfg.provider !== "local" ? " · dati inviati all'endpoint" : " · nessun dato inviato") + '</p></div></div><div class="chat-head-actions"><button class="btn btn-ghost btn-sm" onclick="VF.ai.openSettings()">' + UI.ico("settings") + ' Impostazioni</button><button class="btn btn-ghost btn-sm" onclick="VF.views.newChat()">' + UI.ico("plus") + " Nuova chat</button></div></div>" +
-      banner + '<div class="chat-scroll" id="chatScroll">' + msgs + typing + "</div>" +
+      banner + externalBanner + '<div class="chat-scroll" id="chatScroll">' + msgs + typing + "</div>" +
       '<div class="chat-suggest">' + samples.map(function (q) { return '<button type="button" class="chip" onclick="VF.ai.ask(' + U.esc(JSON.stringify(q)) + ')">' + U.esc(q) + "</button>"; }).join("") + "</div>" +
       '<form class="chat-form" onsubmit="return VF.ai.sendFromForm(event)"><input type="file" id="aiFile" accept="application/pdf,image/*,.txt,.csv" hidden onchange="VF.ai.analyzeFile(this)"><button type="button" class="icon-btn chat-attach" title="Allega PDF o immagine" onclick="VF.ai.pickFile()">' + UI.ico("upload") + '</button><input class="input" id="aiInput" placeholder="Scrivi una domanda sui tuoi dati…" autocomplete="off"><button class="btn btn-primary" type="submit" title="Invia">' + UI.ico("send") + " Invia</button></form>" +
       '<p class="ai-disclaimer">' + UI.ico("info") + " Le risposte sono generate sui dati salvati e possono contenere errori. Non sostituiscono medico, commercialista o consulente.</p></section>" +
       '<aside class="ai-side">' + consentCard() +
-      '<section class="card"><div class="card-head"><div><h3>Privacy</h3><p class="card-sub">Come funziona</p></div></div><ul class="privacy-list"><li>' + UI.ico("lock") + " I dati restano in localStorage sul tuo dispositivo.</li><li>" + UI.ico("shield") + " L'assistente legge solo le sezioni autorizzate.</li><li>" + UI.ico("bot") + " Con il motore locale nessuna richiesta esce dal browser.</li><li>" + UI.ico("external") + " Con un provider esterno invii solo il contesto autorizzato all'endpoint scelto.</li></ul><button class=\"btn btn-ghost btn-block\" onclick=\"VF.ai.openSettings()\">" + UI.ico("settings") + " Configura motore</button></section>" +
+      '<section class="card"><div class="card-head"><div><h3>Privacy</h3><p class="card-sub">Come funziona</p></div></div><ul class="privacy-list"><li>' + UI.ico("lock") + " I dati restano sul tuo dispositivo; attiva la cifratura dell'archivio da Profilo per proteggerli con AES-256.</li><li>" + UI.ico("shield") + " L'assistente legge solo le sezioni autorizzate.</li><li>" + UI.ico("bot") + " Con il motore locale nessuna richiesta esce dal browser.</li><li>" + UI.ico("external") + " Con un provider esterno invii solo il contesto autorizzato all'endpoint scelto.</li></ul><button class=\"btn btn-ghost btn-block\" onclick=\"VF.ai.openSettings()\">" + UI.ico("settings") + " Configura motore</button></section>" +
       "</aside></div>";
   };
 

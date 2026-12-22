@@ -1,6 +1,6 @@
 # VitaFacile
 
-PWA in italiano che riunisce in un unico posto documenti, scadenze, auto, lavoro, fisco, casa, finanze, salute, famiglia, acquisti/garanzie, calendario e un assistente AI. È un'app **senza build step** (HTML/CSS/JS vanilla) e salva tutti i dati **solo nel browser** (`localStorage`), con blocco PIN, backup/ripristino JSON o cifrato `.vfbackup` e importazione validata.
+PWA in italiano che riunisce in un unico posto documenti, scadenze, auto, lavoro, fisco, casa, finanze, salute, famiglia, acquisti/garanzie, calendario e un assistente AI. È un'app **senza build step** (HTML/CSS/JS vanilla) e salva tutti i dati **solo sul dispositivo**, con archivio locale cifrato AES-256-GCM tramite PIN (schede, allegati e Garage), auto-lock, snapshot automatici cifrati, verifica di integrità e backup/ripristino JSON o cifrato `.vfbackup` con importazione validata.
 
 ## Avvio
 
@@ -102,12 +102,25 @@ Le voci generate sono **in sola lettura** nelle sezioni di destinazione e riport
 
 ## Dati, sicurezza e backup
 
-- Chiavi `localStorage`: `vitaFacile.v1` (VitaFacile), `garageManagerPro.v1` (Garage Manager Pro) e `vitaFacile.security.v1` (configurazione del blocco PIN).
-- **Blocco app con PIN/password** (in *Profilo e impostazioni*): PIN da almeno 4 caratteri salvato solo come hash PBKDF2-SHA256 con salt; blocco all'avvio (i dati non vengono caricati prima dello sblocco), dopo inattività configurabile (1/5/15/30/60 minuti) e quando l'app resta in background oltre 30 secondi. Il PIN protegge l'accesso all'app ma non cifra l'archivio locale.
-- **Backup**: da *Profilo e impostazioni* si esporta/importa un JSON in chiaro oppure un backup cifrato `.vfbackup` (AES-GCM 256 + PBKDF2-SHA256, password minima 8 caratteri, non recuperabile se dimenticata). L'API key dell'assistente AI non viene inclusa nei backup e non viene sovrascritta dall'importazione.
-- **Importazione sicura**: controllo di dimensione/formato/versione del backup, rimozione di chiavi pericolose (`__proto__`, `constructor`, `prototype`), normalizzazione dei tipi, anteprima con conteggio delle voci e conferma esplicita prima di sostituire i dati.
+- Chiavi `localStorage`: `vitaFacile.archive.v1` (envelope cifrato AES-GCM di schede e Garage), `vitaFacile.v1` (solo se l'archivio è in chiaro), `garageManagerPro.v1` (copia materializzata del Garage solo mentre l'app è sbloccata) e `vitaFacile.security.v1` (verificatore PBKDF2 del PIN). Gli allegati sono in IndexedDB (`vitaFacile.attachments`) e vengono cifrati con la stessa chiave AES-256-GCM; gli snapshot cifrati sono in `vitaFacile.snapshots`.
+- **Cifratura dell'archivio e passphrase** (in *Profilo e impostazioni*): il modello è a chiavi separate: una **DEK** casuale AES-256-GCM cifra archivio, allegati e snapshot; una **KEK** derivata dalla passphrase con PBKDF2-SHA256 (150.000 iterazioni, salt casuale, 512 bit: verificatore + KEK) avvolge la DEK. Il cambio passphrase riavvolge solo la DEK, senza ricifrare i documenti. All'attivazione viene mostrata **una sola volta una chiave di recupero** (128 bit, 32 caratteri esadecimali) che avvolge separatamente la stessa DEK: consente di reimpostare la passphrase se dimenticata e può essere rigenerata dal profilo. La chiave di sessione vive solo in memoria, viene eliminata al blocco e dopo inattività configurabile (1/5/15/30/60 minuti) e quando l'app resta in background oltre 30 secondi. I tentativi falliti sono rallentati con blocco progressivo persistente (5 → 30 s, 10 → 5 min, 15 → 15 min) anche dopo un ricaricamento. Per le nuove configurazioni servono almeno 8 caratteri (meglio una frase); i vecchi PIN restano compatibili e vengono migrati con una chiave di recupero. Se dimentichi passphrase e chiave di recupero, i dati cifrati non sono recuperabili.
+- **Backup, integrità e recupero**: da *Profilo e impostazioni* si esporta/importa un JSON in chiaro (con conferma esplicita se l'archivio è cifrato) oppure un backup cifrato `.vfbackup` (AES-GCM 256 + PBKDF2-SHA256, password minima 8 caratteri, non recuperabile se dimenticata). Con la cifratura attiva vengono creati automaticamente snapshot cifrati giornalieri (fino a 4, ripristinabili dal profilo) e si può verificare l'integrità crittografica di archivio, tutti gli allegati cifrati e tutti gli snapshot. L'API key dell'assistente AI non viene inclusa nei backup e non viene sovrascritta dall'importazione.
+- **Importazione sicura e migrazioni**: controllo di dimensione/formato/versione del backup, rimozione di chiavi pericolose (`__proto__`, `constructor`, `prototype`), normalizzazione dei tipi, anteprima con conteggio delle voci e conferma esplicita prima di sostituire i dati. I dati hanno una versione di schema (`schemaVersion`) con migrazioni automatiche dai backup vecchi; un backup o dati locali creati con una versione più recente vengono rifiutati senza sovrascrivere nulla. Se la scrittura fallisce durante l'importazione (es. spazio esaurito), l'archivio in memoria e su disco viene ripristinato allo stato precedente. Dati locali danneggiati o di una versione futura non vengono sovrascritti: l'app mostra la schermata di recupero per importare un backup o ripartire in sicurezza. Gli snapshot cifrati vengono ri-cifrati automaticamente quando cambia la chiave dell'archivio e rimossi quando la cifratura viene disattivata.
+- **Aggiornamenti PWA**: il service worker usa la rete prima e la cache come riserva offline per evitare di mescolare HTML nuovo e JavaScript vecchio dopo un aggiornamento; l'app controlla gli aggiornamenti al ritorno in primo piano e avvisa quando è pronta una nuova versione.
 - **Svuota dati**: elimina da questo dispositivo dati VitaFacile, Garage, PIN e impostazioni (con doppia conferma e proposta di esportare prima un backup); dopo lo svuotamento l'app resta vuota e non ricarica la demo.
 - **Ripristina demo** sostituisce i dati attuali con il dataset dimostrativo (scadenze con date relative a oggi, inclusa una scadenza scaduta di proposito).
+
+## Test automatici
+
+I test Node coprono cifratura (AES-GCM, AAD, manomissione, DEK/KEK, chiave di recupero), sicurezza (config v3, cambio passphrase senza rekey, recupero, rotazione chiave, legacy, migrazione v2→v3, throttling persistente), archivio (blocco/sblocco, allegati e snapshot cifrati, verifica integrità, rekey, migrazioni schema, backup cifrato/ripristino su dispositivo pulito, rollback import interrotto) e PWA (install/activate/fetch offline, completezza asset, CSP, `postMessage` con origin).
+
+```bash
+cd vita-facile
+npm install
+npm test
+```
+
+Gli stessi test girano nel workflow GitHub Actions `.github/workflows/vita-facile-tests.yml`. È incluso anche un test end-to-end in Chrome headless (`npm run test:e2e`, richiede Chrome/Edge installato oppure la variabile `CHROME_PATH`) che verifica dall'interfaccia attivazione cifratura, visualizzazione della chiave di recupero, blocco/sblocco, recupero, cambio passphrase, rotazione chiave, backup/import, service worker e rimozione cifratura.
 
 ## Struttura
 
@@ -116,9 +129,10 @@ vita-facile/
   index.html, styles.css, manifest.webmanifest, sw.js, icons/, avvia.bat
   package.json, .gitignore
   scripts/prepare-www.js   # asset web → www/ per Capacitor
+  tests/                   # test automatici Node (npm test)
   garage/                 # Garage Manager Pro copiato quasi invariato
   js/
-    util.js, ui.js, charts.js, files.js, seed.js, store.js, security.js, sync.js, calc.js, deadlines.js
+    util.js, ui.js, charts.js, crypto.js, attachments.js, files.js, seed.js, store.js, security.js, sync.js, calc.js, deadlines.js
     views-base.js, views-dash.js, views-work.js, views-casa.js, views-finanze.js,
     views-salute.js, views-famiglia.js, views-acquisti.js, views-calendario.js
     ai.js, app.js
@@ -142,11 +156,11 @@ npm run ios:add
 npm run ios:sync
 ```
 
-`capacitor.config.json` contiene `appId: "it.vitafacile.app"`, `appName: "VitaFacile"` e `webDir: "www"`: `scripts/prepare-www.js` copia in `www/` solo i file dell'app (`index.html`, `styles.css`, `manifest.webmanifest`, `sw.js`, `js/`, `icons/`, `garage/`), escludendo `node_modules/`, `android/`, `ios/` e i file di progetto. Se modifichi i file web, ripeti `npm run prepare-www` e poi `npx cap sync android` / `npx cap sync ios` prima di ricompilare. I workflow GitHub Actions `.github/workflows/vita-facile-android.yml` e `vita-facile-ios.yml` fanno tutto da soli a ogni push su `main` (vedi *App per telefono*). Per iOS serve macOS con Xcode; l'IPA prodotto senza firma va firmato per essere installato. Il salvataggio resta locale sul dispositivo (WebView `localStorage`, più l'archivio allegati), con backup JSON o cifrato `.vfbackup`.
+`capacitor.config.json` contiene `appId: "it.vitafacile.app"`, `appName: "VitaFacile"` e `webDir: "www"`: `scripts/prepare-www.js` copia in `www/` solo i file dell'app (`index.html`, `styles.css`, `manifest.webmanifest`, `sw.js`, `js/`, `icons/`, `garage/`), escludendo `node_modules/`, `android/`, `ios/` e i file di progetto. Se modifichi i file web, ripeti `npm run prepare-www` e poi `npx cap sync android` / `npx cap sync ios` prima di ricompilare. I workflow GitHub Actions `.github/workflows/vita-facile-android.yml` e `vita-facile-ios.yml` fanno tutto da soli a ogni push su `main` (vedi *App per telefono*). Per iOS serve macOS con Xcode; l'IPA prodotto senza firma va firmato per essere installato. Il salvataggio resta locale sul dispositivo (WebView `localStorage` cifrato, più l'archivio allegati IndexedDB cifrato), con snapshot automatici cifrati, verifica di integrità e backup JSON o cifrato `.vfbackup`.
 
 ## Note
 
 - Nessuna dipendenza esterna, nessun dato inviato a server: funziona offline una volta caricata (service worker) o aprendo direttamente `index.html`.
-- Esportazione/importazione JSON in chiaro oppure backup cifrato `.vfbackup` (AES-GCM + PBKDF2); il PIN e la cifratura richiedono un contesto sicuro (`localhost`/HTTPS) e WebCrypto.
+- Esportazione/importazione JSON in chiaro oppure backup cifrato `.vfbackup` (AES-GCM + PBKDF2); cifratura dell'archivio e allegati, PIN, snapshot automatici e verifica integrità richiedono un contesto sicuro (`localhost`/HTTPS) e WebCrypto. I provider AI esterni sono opzionali e richiedono una conferma esplicita prima di inviare il contesto.
 - Le notifiche browser richiedono il consenso dell'utente e un contesto sicuro (`localhost`/HTTPS).
 - Progetto dimostrativo: non sostituisce servizi ufficiali, medico, commercialista o consulente finanziario.

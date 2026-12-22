@@ -130,9 +130,15 @@
       host.appendChild(frame);
     }
   }
+  function sameOriginTarget() {
+    try {
+      var o = window.location.origin;
+      return (o && o !== "null") ? o : "*";
+    } catch (e) { return "*"; }
+  }
   function requestGarage() {
     var frame = document.getElementById("garageFrame");
-    try { if (frame && frame.contentWindow) frame.contentWindow.postMessage({ type: "vf-request-garage" }, "*"); } catch (e) {}
+    try { if (frame && frame.contentWindow) frame.contentWindow.postMessage({ type: "vf-request-garage" }, sameOriginTarget()); } catch (e) {}
   }
   var refreshTimer = null;
   function scheduleGarageRefresh() {
@@ -150,6 +156,7 @@
   }
   window.addEventListener("message", function (ev) {
     if (!ev.data || ev.data.type !== "vf-garage-data") return;
+    try { if (window.location.origin !== "null" && ev.origin !== window.location.origin) return; } catch (e) { return; }
     var frame = document.getElementById("garageFrame");
     if (frame && ev.source && ev.source !== frame.contentWindow) return;
     if (VF.store.receiveGarage) {
@@ -161,27 +168,98 @@
     }
   });
 
+  function backupStatusHTML() {
+    var at = VF.db() && VF.db().settings ? VF.db().settings.lastBackupAt : "";
+    if (!at) return '<div class="storage-box warn"><div class="storage-row"><strong>Nessun backup esportato</strong><span class="pill pill-warn">Da fare</span></div><div class="small mut">Se perdi il dispositivo o cancelli i dati del browser non potrai recuperarli. Esporta un backup cifrato e conservalo fuori dal dispositivo.</div></div>';
+    var days = null;
+    try { days = Math.floor((Date.now() - Date.parse(at)) / 86400000); } catch (e) {}
+    if (days != null && isNaN(days)) days = null;
+    var stale = days != null && days >= 30;
+    return '<div class="storage-box' + (stale ? ' warn' : '') + '"><div class="storage-row"><strong>Ultimo backup: ' + U.esc(U.fmtDate(String(at).slice(0, 10))) + '</strong>' + (stale ? '<span class="pill pill-warn">Da aggiornare</span>' : '<span class="pill pill-ok">Recente</span>') + '</div><div class="small mut">' + (days != null ? (days <= 0 ? "Esportato oggi." : "Esportato " + days + " giorni fa.") : "") + ' Conserva il backup fuori dal dispositivo.</div></div>';
+  }
+  VF.markBackup = function () {
+    try {
+      var d = VF.db();
+      if (d && d.settings) { d.settings.lastBackupAt = new Date().toISOString(); VF.save(true); }
+    } catch (e) {}
+  };
+  VF.refreshSnapshots = function () {
+    var box = document.getElementById("profileSnapshots");
+    if (!box || !VF.store.listSnapshots) return;
+    var enc = !!(VF.security && VF.security.info().archive);
+    if (!enc) {
+      box.innerHTML = '<div class="storage-row"><strong>Snapshot automatici cifrati</strong><span class="pill pill-warn">Solo con PIN</span></div><div class="small mut">Attiva la cifratura dell\'archivio per salvare copie automatiche cifrate sul dispositivo (ultimi 4 giorni).</div>';
+      return;
+    }
+    VF.store.listSnapshots().then(function (list) {
+      var b = document.getElementById("profileSnapshots");
+      if (!b) return;
+      var rows = list.map(function (x) {
+        return '<div class="storage-row" style="margin-top:6px"><span class="small"><strong>' + U.esc(U.fmtDate(String(x.at || "").slice(0, 10))) + '</strong> · ' + U.esc(x.reason || "automatico") + ' · ' + U.formatBytes(x.size || 0) + '</span><button type="button" class="btn btn-ghost btn-sm" onclick="VF.restoreSnapshotNow(\'' + U.esc(x.id) + '\')">Ripristina</button></div>';
+      }).join("");
+      b.innerHTML = '<div class="storage-row"><strong>Snapshot automatici cifrati</strong><span class="pill pill-ok">' + list.length + ' / 4</span></div>' +
+        '<div class="small mut">Copia cifrata di schede e Garage creata automaticamente ogni giorno mentre l\'archivio è sbloccato. Gli allegati restano nell\'archivio dedicato.</div>' +
+        (rows || '<div class="small mut" style="margin-top:6px">Nessuno snapshot ancora creato.</div>') +
+        '<div class="settings-actions" style="margin:8px 0 0"><button type="button" class="btn btn-ghost btn-sm" onclick="VF.createSnapshotNow()">' + UI.ico("shield") + ' Crea snapshot ora</button>' +
+        '<button type="button" class="btn btn-ghost btn-sm" onclick="VF.verifyIntegrity()">' + UI.ico("check") + ' Verifica integrità</button></div>' +
+        '<div class="small mut" id="profileIntegrity" style="margin-top:6px"></div>';
+    }).catch(function () {});
+  };
+  VF.createSnapshotNow = function () {
+    if (!VF.security || !VF.security.info().archive) { UI.toast("Attiva prima la cifratura dell'archivio.", "err"); return; }
+    VF.store.createSnapshot("manuale").then(function (s) {
+      if (!s) { UI.toast("Impossibile creare lo snapshot.", "err"); return; }
+      UI.toast("Snapshot cifrato creato.");
+      VF.refreshSnapshots();
+    });
+  };
+  VF.verifyIntegrity = function () {
+    VF.store.verifyArchive().then(function (res) {
+      var el = document.getElementById("profileIntegrity");
+      if (el) el.innerHTML = (res.ok ? '<span class="pill pill-ok">OK</span> ' : '<span class="pill pill-warn">Attenzione</span> ') + U.esc(res.message);
+      UI.toast(res.ok ? "Integrità archivio verificata." : res.message, res.ok ? "" : "err");
+    });
+  };
+  VF.restoreSnapshotNow = function (id) {
+    UI.confirmModal("Ripristinare questo snapshot? I dati attuali di schede e Garage verranno sostituiti con quelli dello snapshot. Gli allegati restano invariati. L'operazione non è annullabile.", function () {
+      VF.store.restoreSnapshot(id).then(function () {
+        UI.closeModal();
+        UI.toast("Snapshot ripristinato.");
+        if (VF.views && VF.views.reloadGarage) VF.views.reloadGarage();
+        try { VF.render(); } catch (e) {}
+      }).catch(function (err) {
+        UI.toast(err && err.message ? err.message : "Ripristino non riuscito.", "err");
+      });
+    }, "Ripristina snapshot");
+  };
   function openProfile() {
+    if (!VF.db()) { openRecovery(new Error("L'archivio non è disponibile. Sblocca l'app o importa un backup.")); return; }
     var p = VF.db().profile, ai = VF.db().settings.ai, notif = VF.db().settings.notifications;
-    var sec = VF.security ? VF.security.info() : { enabled: false, autoLockMin: 5 };
+    var sec = VF.security ? VF.security.info() : { enabled: false, archive: false, autoLockMin: 5 };
     var secBtns = sec.enabled
       ? '<button type="button" class="btn btn-ghost" onclick="VF.security.lockNow()">' + UI.ico("lock") + ' Blocca ora</button>' +
-        '<button type="button" class="btn btn-ghost" onclick="VF.security.openChangePin()">' + UI.ico("edit") + ' Cambia PIN</button>' +
-        '<button type="button" class="btn btn-ghost" onclick="VF.security.openDisablePin()">' + UI.ico("unlock") + ' Disattiva</button>'
-      : '<button type="button" class="btn btn-primary" onclick="VF.security.openSetPin()">' + UI.ico("lock") + ' Attiva PIN</button>';
+        '<button type="button" class="btn btn-ghost" onclick="VF.security.openChangePin()">' + UI.ico("edit") + ' Cambia PIN/passphrase</button>' +
+        (sec.archive && sec.recovery ? '<button type="button" class="btn btn-ghost" onclick="VF.security.openRegenerateRecovery()">' + UI.ico("key") + ' Nuova chiave di recupero</button>' : "") +
+        '<button type="button" class="btn btn-ghost" onclick="VF.security.openDisablePin()">' + UI.ico("unlock") + ' ' + (sec.archive ? "Rimuovi cifratura" : "Disattiva") + '</button>'
+      : '<button type="button" class="btn btn-primary" onclick="VF.security.openSetPin()">' + UI.ico("lock") + ' Cifra archivio e imposta passphrase</button>';
+    var archiveRow = sec.archive
+      ? '<div class="storage-box"><div class="storage-row"><strong>Archivio cifrato</strong><span class="pill pill-ok">AES-256-GCM</span>' + (sec.recovery ? '<span class="pill pill-ok">Recupero attivo</span>' : '<span class="pill pill-warn">Senza chiave di recupero</span>') + '</div><div class="small mut">Schede, documenti, buste paga, allegati e dati del Garage sono cifrati sul dispositivo con una chiave dati (DEK) protetta dalla passphrase (KEK). La chiave resta solo in memoria mentre l\'app è sbloccata e viene eliminata al blocco o alla chiusura. La chiave di recupero permette di riaprire l\'archivio se dimentichi la passphrase.</div></div>'
+      : '<div class="storage-box warn"><div class="storage-row"><strong>Archivio non cifrato</strong><span class="pill pill-warn">Da proteggere</span></div><div class="small mut">I dati sono leggibili da chi accede al profilo del browser o ai file del dispositivo. Attiva la cifratura per proteggere schede, documenti e allegati.</div><div class="settings-actions" style="margin:8px 0 0"><button type="button" class="btn btn-primary btn-sm" onclick="VF.security.openSetPin()">' + UI.ico("lock") + ' Cifra archivio</button></div></div>';
     var body = '<form id="profileForm" onsubmit="return VF.saveProfile(event)"><div class="modal-body">' +
       '<div class="profile-head"><span class="profile-avatar">' + U.esc((p.nome || "V").charAt(0).toUpperCase()) + '</span><div><h3>' + U.esc(p.nome || "Profilo") + '</h3><p class="mut small">Tutti i dati sono salvati sul tuo dispositivo.</p></div></div>' +
       '<div class="form-grid"><div class="field full"><label for="profNome">Nome</label><input class="input" id="profNome" value="' + U.esc(p.nome || "") + '" placeholder="Il tuo nome"></div>' +
       '<div class="field full"><label for="profEmail">Email (facoltativa)</label><input class="input" id="profEmail" type="email" value="' + U.esc(p.email || "") + '" placeholder="nome@esempio.it"></div></div>' +
-      '<div class="section-label">Sicurezza dispositivo</div>' +
-      '<div class="settings-row"><div><strong>' + (sec.enabled ? "Blocco app attivo · " + U.esc(String(sec.autoLockMin)) + " min" : "Blocco app non attivo") + '</strong><span class="small mut">' +
-        (sec.enabled ? "PIN richiesto all'avvio, dopo inattività o quando l'app resta in background." : "Imposta un PIN per impedire l'accesso all'app su questo dispositivo.") + '</span></div>' +
+      '<div class="section-label">Sicurezza e cifratura</div>' +
+      archiveRow +
+      '<div class="settings-row"><div><strong>' + (sec.enabled ? (sec.archive ? "Passphrase attiva" : "PIN attivo") + " · blocco dopo " + U.esc(String(sec.autoLockMin)) + " min" : "PIN non impostato") + '</strong><span class="small mut">' +
+        (sec.enabled ? "Passphrase richiesta all'avvio, dopo inattività o quando l'app resta in background. Al blocco la chiave di cifratura viene eliminata dalla memoria; i tentativi falliti sono rallentati anche dopo un ricaricamento." : "Imposta una passphrase (min 8 caratteri) per bloccare l'app e cifrare l'archivio su questo dispositivo.") + '</span></div>' +
         '<div class="settings-actions" style="margin:0">' + secBtns + '</div></div>' +
-      '<p class="small mut" style="margin:0 0 8px">Il PIN protegge l\'accesso all\'app ma non cifra l\'archivio locale: per i backup usa l\'opzione cifrata.</p>' +
       '<div class="section-label">Dati e backup</div>' +
       '<div class="settings-actions"><button type="button" class="btn btn-ghost" onclick="VF.exportBackup()">' + UI.ico("download") + ' Esporta backup</button><button type="button" class="btn btn-ghost" onclick="VF.pickBackup()">' + UI.ico("upload") + ' Importa backup</button><button type="button" class="btn btn-ghost" onclick="VF.resetDemo()">' + UI.ico("refresh") + ' Ripristina demo</button><button type="button" class="btn btn-danger" onclick="VF.openClearData()">' + UI.ico("trash") + ' Svuota dati</button></div>' +
       '<input type="file" id="backupFile" accept="application/json,.json,.vfbackup" hidden onchange="VF.importBackupFile(this)">' +
-      '<p class="small mut">Il backup contiene tutti i dati di VitaFacile, gli allegati e il Garage, ma non l\'API key AI. Il backup JSON è in chiaro; il formato <strong>.vfbackup</strong> è cifrato con AES-GCM e password (se la dimentichi non è recuperabile).</p>' +
+      '<p class="small mut">Il backup contiene tutti i dati di VitaFacile, gli allegati e il Garage, ma non l\'API key AI. ' + (sec.archive ? 'L\'archivio locale è cifrato: per una copia protetta usa il formato <strong>.vfbackup</strong> (AES-GCM + password). Il JSON in chiaro esporta i dati non cifrati.' : 'Il formato <strong>.vfbackup</strong> è cifrato con AES-GCM e password; il JSON è in chiaro.') + ' Se dimentichi la password del backup non è recuperabile.</p>' +
+      backupStatusHTML() +
+      '<div class="storage-box" id="profileSnapshots"><div class="storage-row"><strong>Snapshot automatici cifrati</strong><span class="small mut">Caricamento…</span></div></div>' +
       '<div class="section-label">Spazio di archiviazione</div>' +
       '<div class="storage-box" id="profileStorage"><div class="storage-row"><strong>Calcolo spazio usato…</strong></div><div class="storage-bar"><span id="profileStorageBar" style="width:0%"></span></div><div class="small mut" id="profileStorageDetail">Gli allegati sono salvati nel dispositivo e non occupano più i dati principali dell\'app.</div></div>' +
       '<div class="section-label">Installa app su PC e telefono</div>' +
@@ -189,12 +267,14 @@
       '<div class="section-label">Notifiche</div>' +
       '<div class="settings-row"><div><strong>Promemoria browser</strong><span class="small mut">Scadenze entro ' + U.esc(notif.daysBefore || 15) + " giorni</span></div><button type=\"button\" class=\"btn " + (notif.enabled ? "btn-ghost" : "btn-primary") + "\" onclick=\"VF.enableNotifications()\">" + UI.ico("bell") + " " + (notif.enabled ? "Attive" : "Attiva") + "</button></div>" +
       '<div class="section-label">Assistente AI</div>' +
-      '<div class="settings-row"><div><strong>' + (ai.consentConfirmed ? "Accesso ai dati autorizzato" : "Autorizzazioni da confermare") + '</strong><span class="small mut">Motore: ' + U.esc(ai.provider === "local" ? "locale" : ai.provider) + "</span></div><button type=\"button\" class=\"btn btn-ghost\" onclick=\"VF.closeModal();VF.views.go('assistente')\">Gestisci</button></div>" +
+      '<div class="settings-row"><div><strong>' + (ai.consentConfirmed ? "Accesso ai dati autorizzato" : "Autorizzazioni da confermare") + '</strong><span class="small mut">Motore: ' + U.esc(ai.provider === "local" ? "locale (nessun dato esce dal dispositivo)" : ai.provider === "ollama" ? "Ollama locale" : "provider esterno · dati inviati a " + (ai.endpoint || "endpoint configurato")) + "</span></div><button type=\"button\" class=\"btn btn-ghost\" onclick=\"VF.closeModal();VF.views.go('assistente')\">Gestisci</button></div>" +
+      (ai.provider !== "local" ? '<div class="storage-box warn"><div class="storage-row"><strong>Provider AI esterno attivo</strong><span class="pill pill-warn">Dati in uscita</span></div><div class="small mut">Quando invii una domanda, il contesto delle sezioni autorizzate viene inviato a <strong>' + U.esc(ai.endpoint || (ai.provider === "ollama" ? "Ollama" : "API esterna")) + '</strong>. Usa solo servizi di cui ti fidi o torna al motore locale.</div></div>' : "") +
       '<p class="ai-disclaimer">' + UI.ico("info") + " VitaFacile è un progetto dimostrativo. Non sostituisce servizi ufficiali, medico, commercialista o consulente finanziario.</p>" +
       '</div><div class="modal-foot"><button type="button" class="btn btn-ghost" onclick="VF.closeModal()">Chiudi</button><button type="submit" class="btn btn-primary">Salva profilo</button></div></form>';
     UI.openModal("Profilo e impostazioni", "Gestisci account locale, backup e notifiche", body, "", { wide: true });
     setTimeout(function () {
       if (VF.refreshStorageMeter) VF.refreshStorageMeter();
+      if (VF.refreshSnapshots) VF.refreshSnapshots();
       refreshInstallBox();
     }, 30);
   }
@@ -237,21 +317,32 @@
   };
   var pendingImport = null, pendingImportEnv = null;
   VF.exportBackup = function () {
+    var encArchive = !!(VF.security && VF.security.info().archive);
     var body = '<div class="modal-body">' +
-      '<p class="confirm-text">Il backup contiene tutti i dati di VitaFacile e del Garage, <strong>tranne l\'API key dell\'assistente AI</strong>. Scegli il formato:</p>' +
-      '<div class="backup-option"><div><strong>JSON in chiaro</strong><span class="small mut">Comodo da ispezionare, ma dati personali e allegati non sono protetti. Conservalo in un luogo sicuro.</span></div>' +
-        '<button type="button" class="btn btn-ghost" onclick="VF.doExportPlain()">' + UI.ico("download") + ' Esporta JSON</button></div>' +
-      '<div class="backup-option"><div><strong>Backup cifrato (.vfbackup)</strong><span class="small mut">Cifrato con AES-GCM e password (minimo 8 caratteri). Se dimentichi la password il backup non è recuperabile.</span></div>' +
+      '<p class="confirm-text">Il backup contiene tutti i dati di VitaFacile, gli allegati e il Garage, <strong>tranne l\'API key dell\'assistente AI</strong>. ' + (encArchive ? 'L\'archivio locale è cifrato: usa il backup cifrato per mantenere la protezione.' : 'Scegli il formato:') + '</p>' +
+      '<div class="backup-option"><div><strong>Backup cifrato (.vfbackup) — consigliato</strong><span class="small mut">Cifrato con AES-GCM e password (minimo 8 caratteri). Se dimentichi la password il backup non è recuperabile.</span></div>' +
         '<form id="encBackupForm" onsubmit="return VF.doExportEncrypted(event)"><div class="form-grid">' +
         '<div class="field"><label for="encBkPass">Password</label><input class="input" id="encBkPass" type="password" autocomplete="new-password" required minlength="8"></div>' +
         '<div class="field"><label for="encBkPass2">Conferma password</label><input class="input" id="encBkPass2" type="password" autocomplete="new-password" required minlength="8"></div>' +
         '<div class="field full"><button type="submit" id="encBkBtn" class="btn btn-primary">' + UI.ico("lock") + ' Esporta cifrato</button></div>' +
-        '</div></form></div></div>' +
+        '</div></form></div>' +
+      '<div class="backup-option"><div><strong>JSON in chiaro</strong><span class="small mut">Comodo da ispezionare, ma dati personali e allegati non sono protetti: chiunque legga il file può vedere tutto. Conservalo in un luogo sicuro.</span></div>' +
+        '<button type="button" class="btn btn-ghost" onclick="VF.doExportPlain()">' + UI.ico("download") + ' Esporta JSON</button></div></div>' +
       '<div class="modal-foot"><button type="button" class="btn btn-ghost" onclick="VF.openProfile()">Indietro</button><button type="button" class="btn btn-ghost" onclick="VF.closeModal()">Chiudi</button></div>';
     UI.openModal("Esporta backup", "Scegli formato e protezione", body, "", { wide: true });
   };
   VF.doExportPlain = function () {
+    var encArchive = !!(VF.security && VF.security.info().archive);
+    if (encArchive) {
+      UI.confirmModal("Esportare un backup JSON in chiaro? Il file conterrà dati personali e allegati non cifrati, leggibili da chiunque. Per una copia protetta usa il backup .vfbackup.", function () {
+        VF.store.exportBackup();
+        VF.markBackup();
+        UI.closeModal();
+      }, "Esporta in chiaro");
+      return;
+    }
     VF.store.exportBackup();
+    VF.markBackup();
     UI.closeModal();
   };
   VF.doExportEncrypted = function (ev) {
@@ -263,6 +354,7 @@
     var btn = document.getElementById("encBkBtn");
     if (btn) { btn.disabled = true; btn.textContent = "Cifratura in corso…"; }
     VF.store.exportEncryptedBackup(p1).then(function () {
+      VF.markBackup();
       UI.closeModal();
       UI.toast("Backup cifrato esportato.");
     }).catch(function (err) {
@@ -328,6 +420,7 @@
     var body = '<div class="modal-body">' +
       '<p class="confirm-text">Il backup è valido' + when + '. <strong>Verranno sostituiti tutti i dati attuali di VitaFacile' + (inspected.garage ? " e del Garage" : "") + '.</strong></p>' +
       '<div class="section-label">Contenuto del backup</div><ul class="backup-summary">' + counts + '</ul>' +
+      (inspected.migrated ? '<p class="small mut">Il backup usa un formato precedente: i dati verranno aggiornati automaticamente all\'importazione.</p>' : '') +
       (inspected.garage ? "" : '<p class="small mut">Il backup non contiene il Garage: quei dati non verranno modificati.</p>') +
       '<p class="small mut">L\'API key AI locale non viene modificata dall\'importazione.</p>' +
       '</div><div class="modal-foot"><button type="button" class="btn btn-ghost" onclick="VF.cancelImport()">Annulla</button><button type="button" class="btn btn-danger" onclick="VF.confirmImport()">' + UI.ico("upload") + ' Sostituisci i dati</button></div>';
@@ -420,22 +513,10 @@
       lowWarnTimer = setTimeout(warnStorageIfLow, 1200);
     });
   } catch (e) {}
-  function startApp() {
-    VF.store.load();
-    var go = function () {
-      initGarage();
-      renderNav();
-      var v = currentViewFromHash() || "dashboard";
-      V.state.view = v;
-      V.render();
-      requestGarage();
-      dailyNotify();
-      warnStorageIfLow();
-      try { if (VF.attachments && VF.attachments.requestPersistent) VF.attachments.requestPersistent(); } catch (e) {}
-    };
-    if (VF.store.hydrate) {
-      VF.store.hydrate().then(go).catch(function () { go(); });
-    } else go();
+  var started = false, listenersBound = false;
+  function bindShell() {
+    if (listenersBound) return;
+    listenersBound = true;
     window.addEventListener("hashchange", function () {
       var next = currentViewFromHash();
       if (next && next !== V.state.view) { V.state.view = next; V.render(); }
@@ -452,14 +533,67 @@
     var scrim = document.getElementById("sidebarScrim");
     if (scrim) scrim.addEventListener("click", function () { toggleSidebar(false); });
     if ("serviceWorker" in navigator && /^https?:/.test(location.protocol)) {
-      navigator.serviceWorker.register("sw.js").catch(function () {});
+      var hadController = !!navigator.serviceWorker.controller;
+      var reloadingForUpdate = false;
+      navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then(function (reg) {
+        try { reg.update().catch(function () {}); } catch (e) {}
+        document.addEventListener("visibilitychange", function () {
+          if (document.visibilityState === "visible") { try { reg.update().catch(function () {}); } catch (e) {} }
+        });
+      }).catch(function () {});
+      navigator.serviceWorker.addEventListener("controllerchange", function () {
+        if (!hadController || reloadingForUpdate) return;
+        reloadingForUpdate = true;
+        UI.toast("Nuova versione di VitaFacile disponibile: ricarica l'app per aggiornare.");
+      });
     }
   }
+  function startApp() {
+    if (started && VF.db()) { try { V.render(); } catch (e) {} return; }
+    started = true;
+    bindShell();
+    var go = function () {
+      initGarage();
+      renderNav();
+      var v = currentViewFromHash() || "dashboard";
+      V.state.view = v;
+      V.render();
+      requestGarage();
+      dailyNotify();
+      warnStorageIfLow();
+      try { if (VF.attachments && VF.attachments.requestPersistent) VF.attachments.requestPersistent(); } catch (e) {}
+    };
+    var p = VF.store.boot ? VF.store.boot() : Promise.resolve(VF.store.load());
+    Promise.resolve(p).then(go).catch(function (err) {
+      started = false;
+      openRecovery(err);
+    });
+  }
+  function openRecovery(err) {
+    var msg = err && err.message ? err.message : "Impossibile aprire l'archivio locale.";
+    var body = '<div class="modal-body">' +
+      '<p class="confirm-text">' + U.esc(msg) + '</p>' +
+      '<p class="small mut">Se hai un backup <strong>.vfbackup</strong> o JSON puoi reimportarlo. Se hai dimenticato la passphrase di sblocco, torna alla schermata di blocco e usa la <strong>chiave di recupero</strong> salvata; se hai perso anche quella, serve la password del backup (non recuperabile).</p>' +
+      '<div class="settings-actions"><button type="button" class="btn btn-primary" onclick="VF.closeModal();VF.pickBackup()">' + UI.ico("upload") + ' Importa backup</button>' +
+      '<button type="button" class="btn btn-danger" onclick="VF.closeModal();VF.hardReset()">' + UI.ico("trash") + ' Svuota dati e riparti</button></div>' +
+      '<input type="file" id="backupFile" accept="application/json,.json,.vfbackup" hidden onchange="VF.importBackupFile(this)">' +
+      '</div><div class="modal-foot"><button type="button" class="btn btn-ghost" onclick="location.reload()">Ricarica</button></div>';
+    UI.openModal("Archivio non accessibile", "Recupero dati", body, "", { wide: true });
+  }
+  VF.openRecovery = openRecovery;
+  VF.hardReset = function () {
+    UI.confirmModal("Eliminare tutti i dati locali (archivio cifrato, allegati, Garage, PIN)? L'operazione è irreversibile e non è possibile annullarla.", function () {
+      Promise.resolve(VF.store.clearAll()).then(function () {
+        if (VF.security && VF.security.reset) VF.security.reset();
+        location.reload();
+      }, function () { location.reload(); });
+    }, "Svuota dati");
+  };
   function boot() {
-    if (VF.security) VF.security.init();
-    if (VF.security && VF.security.isLocked()) {
+    if (VF.security) {
+      VF.security.init();
       VF.security.onUnlock(startApp);
-      return;
+      if (VF.security.isLocked()) return;
     }
     startApp();
   }

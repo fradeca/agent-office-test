@@ -35,6 +35,69 @@
   function widgetShell(id, title, icon, sub, body, action) {
     return '<section class="card widget w-' + id + '"><div class="widget-head"><div class="widget-title"><span class="widget-ico">' + UI.ico(icon) + '</span><div><h3>' + U.esc(title) + "</h3>" + (sub ? '<p class="card-sub">' + U.esc(sub) + "</p>" : "") + "</div></div>" + (action || "") + "</div>" + body + "</section>";
   }
+  V.smartInsights = function () {
+    var out = [];
+    var fin = C.financeMonth(), prev = C.financeMonth(U.shiftMonthKey(fin.key, -1));
+    if (fin.count || prev.count) {
+      var diff = fin.uscite - prev.uscite;
+      var pct = prev.uscite > 0 ? Math.round(diff / prev.uscite * 100) : null;
+      out.push({
+        icon: "wallet", view: "finanze", label: "Spese questo mese",
+        value: U.eur(fin.uscite),
+        detail: prev.uscite > 0 ? (diff > 0 ? "+" : "") + pct + "% rispetto al mese scorso" : "Nessun dato del mese precedente",
+        tone: diff > 0 && pct != null && pct > 15 ? "warn" : "ok"
+      });
+    }
+    var all = D.collect({ hideCompleted: true });
+    var next30 = all.filter(function (i) { return i.days != null && i.days >= 0 && i.days <= 30; });
+    if (next30.length) {
+      out.push({
+        icon: "calendar", view: "calendario", label: "Prossimi 30 giorni",
+        value: next30.length + (next30.length === 1 ? " scadenza" : " scadenze"),
+        detail: next30[0].titolo + " · " + U.fmtDate(next30[0].data),
+        tone: next30[0].days <= 7 ? "warn" : "ok"
+      });
+    }
+    var ws = C.workSummary();
+    if (ws.latest) {
+      var prevP = ws.payslips[1];
+      var delta = prevP ? U.num(ws.latest.netto) - U.num(prevP.netto) : null;
+      out.push({
+        icon: "work", view: "lavoro", label: "Ultimo netto",
+        value: U.eur(ws.latest.netto),
+        detail: (U.monthLabel(ws.latest.anno + "-" + String(ws.latest.mese).padStart(2, "0"))) + (delta != null ? " · " + (delta >= 0 ? "+" : "") + U.eur(delta) + " sul mese prima" : ""),
+        tone: delta != null && delta < -50 ? "warn" : "ok"
+      });
+    }
+    var g = C.garageSummary();
+    if (g.available) {
+      out.push({
+        icon: "car", view: "garage", label: "Costo auto quest'anno",
+        value: U.eur(g.annualSpend),
+        detail: "Storico totale " + U.eur(g.totalSpend),
+        tone: "ok"
+      });
+    }
+    var hs = C.healthStats();
+    if (hs.spese > 0) {
+      out.push({
+        icon: "heart", view: "salute", label: "Spese salute " + hs.year,
+        value: U.eur(hs.spese),
+        detail: "Detrazione stimata " + U.eur(hs.detrazione),
+        tone: "ok"
+      });
+    }
+    var over = C.budgetsForMonth(fin.key).filter(function (b) { return b.limite > 0 && b.spento > b.limite; })[0];
+    if (over) {
+      out.push({
+        icon: "alert", view: "finanze", label: "Budget superato",
+        value: over.categoria,
+        detail: U.eur(over.speso) + " su " + U.eur(over.limite),
+        tone: "warn"
+      });
+    }
+    return out;
+  };
   V.dashboard = function () {
     var d = db(), fin = C.financeMonth(), year = C.financeYear(new Date().getFullYear());
     var urgent = D.alerts(15);
@@ -49,7 +112,11 @@
     var order = w.order.slice();
     WIDGETS.forEach(function (x) { if (order.indexOf(x.id) < 0) order.push(x.id); });
     var html = order.filter(function (id) { return w.hidden.indexOf(id) < 0; }).map(function (id) { return V.widget(id); }).join("");
-    return hero + '<div class="dash-grid">' + html + "</div>";
+    var insights = V.smartInsights();
+    var insightHtml = insights.length ? '<div class="insight-strip">' + insights.map(function (x) {
+      return '<button type="button" class="insight-card ' + (x.tone === "warn" ? "warn" : "") + '" onclick="VF.views.go(\'' + x.view + '\')"><span class="insight-ico">' + UI.ico(x.icon) + '</span><span class="insight-main"><span>' + U.esc(x.label) + '</span><strong>' + U.esc(x.value) + '</strong><small>' + U.esc(x.detail) + "</small></span></button>";
+    }).join("") + "</div>" : "";
+    return hero + insightHtml + '<div class="dash-grid">' + html + "</div>";
   };
   V.widget = function (id) {
     if (id === "scadenze") {
@@ -89,7 +156,7 @@
     }
     if (id === "assistant") {
       var ai = db().settings.ai, ready = ai.consentConfirmed;
-      var sample = ["Cosa devo fare questa settimana?", "Quanto ho speso questo mese?", "Spiegami l'ultima busta paga", "Quali documenti stanno per scadere?"];
+      var sample = ["Cosa devo fare nei prossimi 30 giorni?", "Quanto ho speso questo mese?", "Spiegami l'ultima busta paga", "Quanto mi costa l'auto?", "Quanto ho speso in salute quest'anno?"];
       return widgetShell(id, "Assistente AI", "bot", "Il tuo assistente personale", '<div class="widget-body assistant-widget">' +
         '<div class="ai-status ' + (ready ? "on" : "off") + '">' + UI.ico(ready ? "unlock" : "lock") + "<div><strong>" + (ready ? "Accesso ai dati autorizzato" : "Autorizzazioni da confermare") + "</strong><span>" + (ready ? "L'assistente consulta solo le sezioni che hai abilitato." : "Conferma quali sezioni può consultare per iniziare.") + "</span></div></div>" +
         '<form class="dash-ai-form" onsubmit="return VF.views.dashboardAsk(event)"><input id="dashAiInput" class="input" placeholder="Chiedi qualcosa sui tuoi dati…" autocomplete="off"><button class="btn btn-primary" type="submit">' + UI.ico("send") + " Chiedi</button></form>" +
@@ -113,7 +180,7 @@
     var first = new Date(y, m, 1), start = new Date(y, m, 1 - ((first.getDay() + 6) % 7));
     var map = {};
     D.collect().forEach(function (i) { if (i.data) { (map[i.data] = map[i.data] || []).push({ cat: i.categoria, done: i.completata }); } });
-    D.familyEvents().forEach(function (e) { (map[e.data] = map[e.data] || []).push({ cat: "Famiglia", done: e.completato }); });
+    D.familyEvents().forEach(function (e) { if (e.tipo === "Scadenza") return; (map[e.data] = map[e.data] || []).push({ cat: "Famiglia", done: e.completato }); });
     D.healthAppointments().forEach(function (h) { (map[h.data] = map[h.data] || []).push({ cat: "Salute", done: false }); });
     var cells = "";
     for (var i = 0; i < 42; i++) {
