@@ -43,6 +43,8 @@
     send: '<path d="M21 3L10.5 13.5"/><path d="M21 3l-6.5 18-4-7.5L3 9.5z"/>',
     lock: '<rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/>',
     unlock: '<rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 7.5-2"/>',
+    key: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M14 9l2 2"/>',
+    copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
     eye: '<path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="2.6"/>',
     filter: '<path d="M3 5h18l-7 8v6l-4 2v-8z"/>',
     camera: '<path d="M4 8h3l1.5-2.5h7L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/>',
@@ -334,7 +336,11 @@
         }
       }
       var res = await opts.onSubmit(data, form);
-      if (res !== false) { delete forms[formId]; closeModal(); }
+      if (res !== false) {
+        delete forms[formId];
+        /* Se onSubmit ha aperto un altro modale (es. chiave di recupero), non chiuderlo. */
+        if (document.getElementById(formId)) closeModal();
+      }
     } catch (err) {
       if (btn) { btn.disabled = false; btn.textContent = opts.submitLabel || "Salva"; }
       toast(err && err.message ? err.message : "Errore durante il salvataggio.", "err");

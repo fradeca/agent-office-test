@@ -16,6 +16,7 @@ var WEB_ENTRIES = [
   "manifest.webmanifest",
   "sw.js",
   "icons",
+  "vendor",
   "js",
   "garage"
 ];

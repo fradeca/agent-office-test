@@ -12,6 +12,7 @@
     var out = [];
     D.collect().forEach(function (i) { if (i.data) out.push(Object.assign({ kind: "deadline" }, i)); });
     D.familyEvents().forEach(function (e) {
+      if (e.tipo === "Scadenza") return; /* già inclusa da D.collect */
       var m = db().family.members.filter(function (x) { return x.id === e.memberId; })[0];
       out.push({ kind: "family", id: "ev-" + e.id, titolo: e.titolo, categoria: "Famiglia", data: e.data, ora: e.ora || "", importo: e.importo, note: e.note || "", completata: !!e.completato, eventId: e.id, memberName: m ? m.nome : "" });
     });

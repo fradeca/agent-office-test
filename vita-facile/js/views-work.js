@@ -20,6 +20,84 @@
       { descrizione: "IRPEF e addizionali", importo: -U.num(trattenute), tipo: "trattenuta" }
     ];
   }
+  function payslipPrev(p) {
+    var list = db().payslips.slice().sort(function (a, b) { return (b.anno * 12 + b.mese) - (a.anno * 12 + a.mese); });
+    var idx = list.findIndex(function (x) { return x.id === p.id; });
+    return idx >= 0 ? (list[idx + 1] || null) : null;
+  }
+  function vociAmount(v) {
+    var val = Math.abs(U.num(v && v.importo));
+    return (U.num(v && v.importo) < 0 ? "- " : "") + U.eur(val);
+  }
+  function payslipReport(p, md) {
+    function b(s) { return md ? "**" + s + "**" : s; }
+    var lordo = U.num(p.lordo), netto = U.num(p.netto), contributi = U.num(p.contributi), trattenute = U.num(p.trattenute);
+    var irpef = U.num(p.irpef), tfr = U.num(p.tfr), ratio = lordo > 0 ? netto / lordo * 100 : 0;
+    var cRate = lordo > 0 ? contributi / lordo * 100 : 0, tRate = lordo > 0 ? trattenute / lordo * 100 : 0;
+    var totDed = contributi + trattenute, dedRate = lordo > 0 ? totDed / lordo * 100 : 0;
+    var prev = payslipPrev(p), lines = [];
+    lines.push("Busta paga di " + pMonth(p) + (p.azienda ? " — " + String(p.azienda).replace(/\.+$/, "") : "") + ".");
+    lines.push("");
+    lines.push("Come si arriva al netto:");
+    lines.push("- Lordo (totale competenze): " + b(U.eur(lordo)) + ". È il totale di paga base, indennità, straordinari e premi prima delle ritenute.");
+    lines.push("- Contributi previdenziali: " + b(U.eur(contributi)) + " (" + U.pct(cRate) + " del lordo). È la quota a carico del lavoratore versata all'INPS/ente previdenziale: non è una tassa, serve per pensione e tutele.");
+    lines.push("- Trattenute fiscali e altre: " + b(U.eur(trattenute)) + " (" + U.pct(tRate) + " del lordo). Comprendono l'IRPEF trattenuta dal datore di lavoro" + (irpef > 0 ? " (" + U.eur(irpef) + " di IRPEF)" : "") + " e le eventuali addizionali regionali/comunali o altre ritenute.");
+    lines.push("- Netto in busta: " + b(U.eur(netto)) + ", pari al " + b(U.pct(ratio)) + " del lordo. È la cifra che arriva sul conto.");
+    var extra = U.num(p.extraNetto);
+    var eq = round2(lordo - contributi - trattenute + extra);
+    if (lordo > 0 && Math.abs(eq - netto) <= Math.max(1, lordo * 0.02)) {
+      lines.push("- Verifica dei conti: " + U.eur(lordo) + " - " + U.eur(contributi) + " - " + U.eur(trattenute) + (extra ? " + " + U.eur(extra) + " di voci extra" : "") + " = " + U.eur(eq) + ", coerente con il netto.");
+    } else if (lordo > 0) {
+      lines.push("- Verifica dei conti: lordo meno contributi e trattenute" + (extra ? " più " + U.eur(extra) + " di voci extra" : "") + " dà " + U.eur(eq) + ", mentre il netto registrato è " + U.eur(netto) + ": controlla i valori o eventuali voci una tantum.");
+    }
+    if (extra) {
+      lines.push("- Voci extra nel netto: " + (extra > 0 ? "+" : "") + U.eur(extra) + " (bonus non imponibili, arrotondamenti o conguagli già compresi nel netto).");
+    }
+    lines.push("");
+    lines.push("TFR, ferie e permessi:");
+    lines.push("- TFR maturato: " + b(U.eur(tfr)) + ". Non è incluso nel netto mensile: è la quota che il datore di lavoro accantona e verrà corrisposta alla fine del rapporto (salvo anticipi).");
+    lines.push("- Ferie residue: " + b(U.esc(p.ferie) + " giorni") + " · Permessi residui: " + b(U.esc(p.permessi) + " ore") + ".");
+    if (U.num(p.straordinarioOre) || U.num(p.straordinarioImporto)) {
+      lines.push("- Straordinari: " + U.esc(p.straordinarioOre) + " ore per " + U.eur(p.straordinarioImporto) + ", già compresi nel lordo.");
+    }
+    var voci = (p.voci || []).filter(function (v) { return v && v.descrizione && U.num(v.importo) !== 0; });
+    if (voci.length) {
+      lines.push("");
+      lines.push("Voci principali del cedolino:");
+      voci.slice(0, 12).forEach(function (v) {
+        lines.push("- " + v.descrizione + (v.tipo === "info" ? " (informativa)" : "") + ": " + vociAmount(v));
+      });
+    }
+    if (prev) {
+      var dNet = round2(netto - U.num(prev.netto)), dLordo = round2(lordo - U.num(prev.lordo));
+      var dContr = round2(contributi - U.num(prev.contributi)), dTratt = round2(trattenute - U.num(prev.trattenute));
+      lines.push("");
+      lines.push("Confronto con " + pMonth(prev) + ":");
+      lines.push("- Netto: " + (dNet >= 0 ? "aumentato di " : "diminuito di ") + b(U.eur(Math.abs(dNet))) + (U.num(prev.netto) ? " (" + (dNet >= 0 ? "+" : "-") + U.pct(Math.abs(dNet / U.num(prev.netto) * 100)) + ")" : "") + ".");
+      lines.push("- Lordo: " + (dLordo >= 0 ? "+" : "-") + U.eur(Math.abs(dLordo)) + " · Contributi: " + (dContr >= 0 ? "+" : "-") + U.eur(Math.abs(dContr)) + " · Trattenute: " + (dTratt >= 0 ? "+" : "-") + U.eur(Math.abs(dTratt)) + ".");
+      if (Math.abs(dNet) > Math.max(30, U.num(prev.netto) * 0.05)) {
+        lines.push("- La variazione del netto è di oltre il 5%: guarda se nel mese ci sono straordinari, conguagli, premi, ferie non godute o trattenute una tantum.");
+      }
+    }
+    var checks = [];
+    if (lordo > 0 && contributi === 0) checks.push("I contributi risultano a 0: potrebbero non essere stati letti dal PDF. Controlla il cedolino originale.");
+    if (lordo > 0 && trattenute === 0) checks.push("Le trattenute risultano a 0: potrebbero non essere state lette dal PDF. Controlla il cedolino originale.");
+    if (lordo > 0 && netto > lordo + 0.01) checks.push("Il netto è superiore al lordo: verifica i dati inseriti.");
+    if (lordo > 0 && (ratio < 55 || ratio > 95)) checks.push("Il rapporto netto/lordo è " + U.pct(ratio) + ", fuori dall'intervallo abituale (circa 65-85%): verifica importi e voci.");
+    if (lordo > 0 && cRate > 0 && (cRate < 5 || cRate > 16)) checks.push("I contributi sono il " + U.pct(cRate) + " del lordo: di solito la quota a carico del dipendente è intorno al 9,19%, ma può variare per CCNL, fondi o apprendistato.");
+    if (lordo > 0 && tRate > 50) checks.push("Le trattenute superano il 50% del lordo: controlla IRPEF, addizionali e conguagli.");
+    if (lordo > 0 && Math.abs(eq - netto) > Math.max(2, lordo * 0.02)) checks.push("Lordo, contributi, trattenute e netto non tornano: potrebbero esserci voci arrotondate o dati da correggere.");
+    if (lordo > 0 && extra > lordo * 0.25) checks.push("Le voci extra nel netto sono pari al " + U.pct(extra / lordo * 100) + " del lordo: verifica bonus, rimborsi o conguagli nel cedolino.");
+    if (checks.length) {
+      lines.push("");
+      lines.push("Da controllare:");
+      checks.forEach(function (c) { lines.push("- " + c); });
+    }
+    lines.push("");
+    lines.push("In sintesi: su " + U.eur(lordo) + " lordi, " + U.eur(totDed) + " (" + U.pct(dedRate) + ") se ne vanno in contributi e trattenute, quindi restano " + U.eur(netto) + ". Il TFR di " + U.eur(tfr) + " è un accantonamento separato. Per un parere ufficiale su calcoli o conguagli fai verificare il cedolino dal consulente del lavoro.");
+    return lines;
+  }
+  V.payslipReport = payslipReport;
 
   /* ============================ LAVORO ============================ */
   V.lavoro = function () {
@@ -33,7 +111,7 @@
     var ps = s.payslips;
     var chart = ps.length > 1 ? '<section class="card"><div class="card-head"><div><h3>Andamento netto</h3><p class="card-sub">Ultime mensilità</p></div></div><div class="chart-box">' + Ch.barChart(ps.slice(0, 8).reverse().map(function (x) { return { label: U.monthLabel(x.anno + "-" + String(x.mese).padStart(2, "0")), value: x.netto }; })) + "</div></section>" : "";
     var rows = ps.map(function (x) {
-      return "<tr><td><strong>" + U.esc(pMonth(x)) + "</strong>" + (x.note ? '<span class="cell-sub">' + U.esc(x.note) + "</span>" : "") + "</td><td>" + U.eur(x.lordo) + "</td><td>" + U.eur(x.contributi) + "</td><td>" + U.eur(x.trattenute) + "</td><td><strong class=\"pos\">" + U.eur(x.netto) + "</strong></td><td>" + U.eur(x.tfr) + "</td><td>" + U.esc(x.ferie) + " gg / " + U.esc(x.permessi) + ' h</td><td class="td-actions"><button class="btn btn-ghost btn-sm" onclick="VF.views.explainPayslip(\'' + x.id + '\')">' + UI.ico("bot") + " Spiega</button>" + (V.hasAttachment(x) ? '<button class="icon-btn btn-xs" onclick="VF.views.openPayslipAttachment(\'' + x.id + '\')" title="Apri PDF">' + UI.ico("eye") + '</button><button class="icon-btn btn-xs" onclick="VF.views.downloadPayslip(\'' + x.id + '\')" title="Scarica PDF">' + UI.ico("download") + "</button>" : "") + '<button class="icon-btn btn-xs" onclick="VF.views.openPayslipForm(\'' + x.id + '\')" title="Modifica">' + UI.ico("edit") + "</button>" + '<button class="icon-btn btn-xs" onclick="VF.views.deletePayslip(\'' + x.id + '\')" title="Elimina">' + UI.ico("trash") + "</button></td></tr>";
+      return "<tr><td><strong>" + U.esc(pMonth(x)) + "</strong>" + (x.note ? '<span class="cell-sub">' + U.esc(x.note) + "</span>" : "") + "</td><td>" + U.eur(x.lordo) + "</td><td>" + U.eur(x.contributi) + "</td><td>" + U.eur(x.trattenute) + "</td><td><strong class=\"pos\">" + U.eur(x.netto) + "</strong></td><td>" + U.eur(x.tfr) + "</td><td>" + U.esc(x.ferie) + " gg / " + U.esc(x.permessi) + ' h</td><td class="td-actions"><button class="btn btn-ghost btn-sm" onclick="VF.views.explainPayslip(\'' + x.id + '\')">' + UI.ico("bot") + " Spiega</button>" + (V.hasAttachment(x) ? '<button class="icon-btn btn-xs" onclick="VF.views.openPayslipAttachment(\'' + x.id + '\')" title="Apri PDF">' + UI.ico("eye") + '</button><button class="icon-btn btn-xs" onclick="VF.views.downloadPayslip(\'' + x.id + '\')" title="Scarica PDF">' + UI.ico("download") + '</button><button class="icon-btn btn-xs" onclick="VF.views.reparsePayslip(\'' + x.id + '\')" title="Rileggi il PDF e aggiorna i dati">' + UI.ico("repeat") + "</button>" : "") + '<button class="icon-btn btn-xs" onclick="VF.views.openPayslipForm(\'' + x.id + '\')" title="Modifica">' + UI.ico("edit") + "</button>" + '<button class="icon-btn btn-xs" onclick="VF.views.deletePayslip(\'' + x.id + '\')" title="Elimina">' + UI.ico("trash") + "</button></td></tr>";
     }).join("");
     var table = '<section class="card"><div class="card-head"><div><h3>Archivio buste paga</h3><p class="card-sub">' + ps.length + " cedolini · lordo, netto, TFR, ferie e permessi</p></div></div>" +
       (ps.length ? '<div class="table-wrap"><table><thead><tr><th>Mese</th><th>Lordo</th><th>Contributi</th><th>Trattenute</th><th>Netto</th><th>TFR</th><th>Ferie / permessi</th><th>Azioni</th></tr></thead><tbody>' + rows + "</tbody></table></div>" : Ch.emptyState("work", "Archivio vuoto", "Carica una busta paga PDF: i dati vengono letti e registrati automaticamente, il file resta solo sul tuo dispositivo.", '<button class="btn btn-primary" onclick="VF.views.openPayslipUpload()">' + UI.ico("upload") + " Carica busta paga PDF</button>")) + "</section>";
@@ -92,10 +170,10 @@
       var ps = res.parsed, att = V.attFields(res.att);
       var rec = {
         id: U.uid(), anno: ps.anno, mese: ps.mese, lordo: U.num(ps.lordo), netto: U.num(ps.netto),
-        contributi: U.num(ps.contributi), trattenute: U.num(ps.trattenute), irpef: U.num(ps.irpef), tfr: U.num(ps.tfr),
+        contributi: U.num(ps.contributi), trattenute: U.num(ps.trattenute), irpef: U.num(ps.irpef), tfr: U.num(ps.tfr), extraNetto: U.num(ps.extraNetto),
         ferie: U.num(ps.ferie), permessi: U.num(ps.permessi), straordinarioOre: U.num(ps.straordinarioOre), straordinarioImporto: U.num(ps.straordinarioImporto),
         azienda: ps.azienda || "", note: ps.note || "", attId: att.attId, fileName: att.fileName, fileType: att.fileType, size: att.size, dataUrl: att.dataUrl,
-        voci: buildPayslipVoci(ps.lordo, ps.contributi, ps.trattenute, ps.straordinarioImporto),
+        voci: ps.voci && ps.voci.length ? ps.voci : buildPayslipVoci(ps.lordo, ps.contributi, ps.trattenute, ps.straordinarioImporto),
         origine: "pdf-auto", createdAt: new Date().toISOString()
       };
       db().payslips.push(rec);
@@ -136,7 +214,7 @@
     var p = existing || Object.assign({}, defaults, prefill || {}, fromPending, pending && pending.att ? V.attFields(pending.att) : {});
     var fields = [
       { type: "section", label: "Periodo" },
-      { name: "mese", label: "Mese", type: "select", options: Array.from({ length: 12 }, function (_, i) { return { value: i + 1, label: new Date(2024, i, 1).toLocaleDateString("it-IT", { month: "long" }) }; }), value: p.mese },
+      { name: "mese", label: "Mese", type: "select", options: Array.from({ length: 12 }, function (_, i) { return { value: i + 1, label: new Date(2024, i, 1).toLocaleDateString("it-IT", { month: "long" }) }; }).concat([{ value: 13, label: "13a mensilità / tredicesima" }]), value: p.mese },
       { name: "anno", label: "Anno", type: "number", min: 2000, max: 2100, value: p.anno, required: true },
       { type: "section", label: "Importi (€)" },
       { name: "lordo", label: "Lordo *", type: "number", step: "0.01", min: 0, value: p.lordo, required: true },
@@ -158,12 +236,16 @@
       title: id ? "Modifica busta paga" : "Nuova busta paga", sub: id ? "Correggi i dati estratti dal PDF o aggiorna l'allegato." : "Puoi inserire i dati manualmente e allegare il PDF.", fields: fields, wide: true, submitLabel: id ? "Salva modifiche" : "Aggiungi busta paga",
       onSubmit: function (data) {
         var att = attachFrom(data, existing, pending && pending.att);
+        var keepVoci = existing && existing.voci && existing.voci.length &&
+          U.num(existing.lordo) === U.num(data.lordo) && U.num(existing.contributi) === U.num(data.contributi) &&
+          U.num(existing.trattenute) === U.num(data.trattenute) && U.num(existing.straordinarioImporto) === U.num(data.straordinarioImporto);
         var rec = {
           id: id || U.uid(), anno: data.anno, mese: data.mese, lordo: U.num(data.lordo), netto: U.num(data.netto),
           contributi: U.num(data.contributi), trattenute: U.num(data.trattenute), irpef: U.num(data.irpef), tfr: U.num(data.tfr),
+          extraNetto: keepVoci && existing ? U.num(existing.extraNetto) : 0,
           ferie: U.num(data.ferie), permessi: U.num(data.permessi), straordinarioOre: U.num(data.straordinarioOre), straordinarioImporto: U.num(data.straordinarioImporto),
           azienda: existing && existing.azienda ? existing.azienda : "", note: data.note || "", attId: att ? att.attId : "", fileName: att ? att.fileName : "", fileType: att ? att.fileType : "", size: att ? att.size : 0, dataUrl: att ? att.dataUrl : "",
-          voci: buildPayslipVoci(data.lordo, data.contributi, data.trattenute, data.straordinarioImporto),
+          voci: keepVoci ? existing.voci : buildPayslipVoci(data.lordo, data.contributi, data.trattenute, data.straordinarioImporto),
           origine: existing && existing.origine ? existing.origine : "", createdAt: existing && existing.createdAt ? existing.createdAt : new Date().toISOString()
         };
         if (id) { var i = db().payslips.findIndex(function (x) { return x.id === id; }); if (i >= 0) db().payslips[i] = rec; else db().payslips.push(rec); }
@@ -178,15 +260,36 @@
   V.explainPayslip = function (id) {
     var p = V.findRecord(db().payslips, id) || C.workSummary().latest;
     if (!p) { UI.toast("Nessuna busta paga disponibile.", "err"); return; }
-    var ratio = p.lordo > 0 ? p.netto / p.lordo * 100 : 0;
-    var text = "Busta paga di " + pMonth(p) + ".\n" +
-      "Lordo: " + U.eur(p.lordo) + ". Contributi previdenziali: " + U.eur(p.contributi) + " (" + U.pct(p.lordo ? p.contributi / p.lordo * 100 : 0) + " del lordo). Trattenute fiscali e altre: " + U.eur(p.trattenute) + ".\n" +
-      "Netto in busta: " + U.eur(p.netto) + ", pari al " + U.pct(ratio) + " del lordo. La differenza tra lordo e netto è composta da contributi, IRPEF e addizionali.\n" +
-      "TFR maturato: " + U.eur(p.tfr) + ". Ferie residue: " + p.ferie + " giorni. Permessi residui: " + p.permessi + " ore." +
-      (p.straordinarioOre ? " Straordinari: " + p.straordinarioOre + " ore per " + U.eur(p.straordinarioImporto) + "." : "") + "\n" +
-      (p.note ? "Nota del cedolino: " + p.note + ".\n" : "") +
-      "In sintesi: il netto è " + U.eur(p.netto) + " e il rapporto netto/lordo è " + U.pct(ratio) + ". Confronta questa mensilità con le precedenti per capire se ci sono variazioni dovute a straordinari, conguagli o trattenute.";
+    var text = payslipReport(p, false).join("\n");
     V.explainModal("Spiegazione busta paga", text, "Spiegami la busta paga di " + pMonth(p));
+  };
+  V.reparsePayslip = function (id) {
+    var p = V.findRecord(db().payslips, id);
+    if (!p) return;
+    if (!V.hasAttachment(p)) { UI.toast("Nessun PDF allegato a questa busta paga.", "err"); return; }
+    UI.toast("Rileggo il PDF e aggiorno i dati…");
+    VF.files.resolveAttachment({ attId: p.attId || "", dataUrl: p.dataUrl || "", fileName: p.fileName || "", fileType: p.fileType || "", size: p.size || 0 }).then(function (att) {
+      if (!att || !att.dataUrl) throw new Error("Allegato non trovato nell'archivio locale.");
+      var parts = String(att.dataUrl).split(","), bin = atob(parts[1] || ""), arr = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+      var file = new File([arr], att.fileName || p.fileName || "busta-paga.pdf", { type: att.fileType || "application/pdf" });
+      return VF.files.analyzePayslip(file);
+    }).then(function (res) {
+      if (!res || !res.ok) { UI.toast(res && res.message ? res.message : "Non sono riuscito a leggere il PDF.", "err"); return; }
+      var ps = res.parsed;
+      p.anno = ps.anno; p.mese = ps.mese;
+      p.lordo = U.num(ps.lordo); p.netto = U.num(ps.netto); p.contributi = U.num(ps.contributi); p.trattenute = U.num(ps.trattenute);
+      p.irpef = U.num(ps.irpef); p.tfr = U.num(ps.tfr); p.extraNetto = U.num(ps.extraNetto); p.ferie = U.num(ps.ferie); p.permessi = U.num(ps.permessi);
+      p.straordinarioOre = U.num(ps.straordinarioOre); p.straordinarioImporto = U.num(ps.straordinarioImporto);
+      p.azienda = ps.azienda || p.azienda || ""; p.note = ps.note || p.note || "";
+      p.voci = ps.voci && ps.voci.length ? ps.voci : buildPayslipVoci(ps.lordo, ps.contributi, ps.trattenute, ps.straordinarioImporto);
+      p.origine = "pdf-auto"; p.updatedAt = new Date().toISOString();
+      if (ps.azienda && !db().work.azienda) db().work.azienda = ps.azienda;
+      VF.save(); V.render();
+      UI.toast("Busta paga riletta: " + pMonth(p) + ", netto " + U.eur(p.netto) + (ps.warnings && ps.warnings.length ? " · controlla i dati segnalati." : "."));
+    }).catch(function (err) {
+      UI.toast(err && err.message ? err.message : "Impossibile rileggere il PDF.", "err");
+    });
   };
   V.openSalarySimulator = function () {
     var body = '<div class="modal-body"><div class="form-grid"><div class="field"><label for="simRal">RAL (€)</label><input class="input" id="simRal" type="number" step="100" min="0" value="' + U.esc(db().work.ral || 30000) + '" oninput="VF.views.simulateSalary()"></div><div class="field"><label for="simMens">Mensilità</label><select class="input" id="simMens" onchange="VF.views.simulateSalary()"><option value="13" selected>13 mensilità</option><option value="14">14 mensilità</option><option value="12">12 mensilità</option></select></div></div><div id="simResult" class="sim-result"></div><p class="ai-disclaimer">' + UI.ico("info") + " Stima semplificata basata su contributi INPS 9,19%, IRPEF a scaglioni e detrazioni standard. Non sostituisce il calcolo del consulente del lavoro.</p></div><div class=\"modal-foot\"><button class=\"btn btn-ghost\" onclick=\"VF.closeModal()\">Chiudi</button><button class=\"btn btn-primary\" onclick=\"VF.views.simulateSalary()\">Calcola</button></div>";

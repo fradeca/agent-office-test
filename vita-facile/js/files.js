@@ -124,7 +124,76 @@
     }
     return out.split(/\n+/).map(function (line) { return line.replace(/[ \t]+/g, " ").trim(); }).filter(Boolean).join("\n");
   }
-  async function extractPdfText(file) {
+  /* ---------- estrazione testo PDF con pdf.js (layout fedele) ---------- */
+  function pdfItemsToRows(items) {
+    var rows = [];
+    (items || []).forEach(function (it) {
+      if (!it || typeof it.str !== "string") return;
+      var str = it.str.replace(/\u00a0/g, " ");
+      if (!str) return;
+      var tr = it.transform || [1, 0, 0, 1, 0, 0];
+      var x = Number(tr[4]) || 0, y = Number(tr[5]) || 0;
+      var h = Math.abs(Number(tr[3])) || Number(it.height) || 10;
+      var rot = Math.abs(Number(tr[1]) || 0) > 0.01 || Math.abs(Number(tr[2]) || 0) > 0.01;
+      var row = null;
+      for (var i = 0; i < rows.length; i++) {
+        if (Math.abs(rows[i].y - y) <= Math.max(1.5, Math.min(rows[i].h, h) * 0.4)) { row = rows[i]; break; }
+      }
+      if (!row) { row = { y: y, h: h, items: [] }; rows.push(row); }
+      row.items.push({ x: x, w: Number(it.width) || 0, h: h, str: str, rot: rot });
+    });
+    rows.sort(function (a, b) { return b.y - a.y; });
+    rows.forEach(function (row) { row.items.sort(function (a, b) { return a.x - b.x; }); });
+    return rows;
+  }
+  function pdfRowsToText(rows) {
+    return rows.map(function (row) {
+      var line = "", lastEnd = null;
+      row.items.forEach(function (it) {
+        if (line) {
+          var gap = it.x - lastEnd;
+          var spaceGap = Math.max(0.8, it.h * 0.18);
+          if (gap > spaceGap * 3) line += "   ";
+          else if (gap > spaceGap && !/\s$/.test(line) && !/^\s/.test(it.str)) line += " ";
+        }
+        line += it.str;
+        lastEnd = it.x + (it.w || 0);
+      });
+      return line.replace(/[ \t]+/g, " ").trim();
+    }).filter(Boolean).join("\n");
+  }
+  function pdfItemsToText(items) { return pdfRowsToText(pdfItemsToRows(items)); }
+  async function extractPdfLayoutWithPdfJs(file) {
+    try {
+      var lib = window.pdfjsLib;
+      if (!lib || typeof lib.getDocument !== "function") return { text: "", pages: [] };
+      if (lib.GlobalWorkerOptions && !lib.GlobalWorkerOptions.workerSrc) {
+        try { lib.GlobalWorkerOptions.workerSrc = new URL("vendor/pdfjs/pdf.worker.min.js", document.baseURI).href; } catch (e0) {}
+      }
+      var buf = await file.arrayBuffer();
+      if (buf.byteLength > 20 * 1024 * 1024) return { text: "", pages: [] };
+      var task = lib.getDocument({ data: new Uint8Array(buf), isEvalSupported: false, useSystemFonts: true });
+      var pdf = await task.promise;
+      var out = [], layoutPages = [], count = Math.min(pdf.numPages || 1, 12);
+      for (var p = 1; p <= count; p++) {
+        var page = await pdf.getPage(p);
+        var vp = page.getViewport ? page.getViewport({ scale: 1 }) : { width: 0, height: 0 };
+        var tc = await page.getTextContent();
+        var rows = pdfItemsToRows(tc.items || []);
+        layoutPages.push({ width: Number(vp.width) || 0, height: Number(vp.height) || 0, rows: rows });
+        var txt = pdfRowsToText(rows);
+        if (txt) out.push(txt);
+        if (page.cleanup) page.cleanup();
+      }
+      if (pdf.destroy) pdf.destroy();
+      return {
+        text: out.join("\n").replace(/[ \t]{2,}/g, " ").replace(/\n{3,}/g, "\n\n").trim().slice(0, 30000),
+        pages: layoutPages
+      };
+    } catch (e) { return { text: "", pages: [] }; }
+  }
+  async function extractPdfTextWithPdfJs(file) { return (await extractPdfLayoutWithPdfJs(file)).text; }
+  async function extractPdfTextLegacy(file) {
     try {
       var buf = await file.arrayBuffer();
       var u8 = new Uint8Array(buf);
@@ -162,6 +231,16 @@
       }
       return texts.join("\n").replace(/[ \t]{2,}/g, " ").replace(/\n{3,}/g, "\n\n").trim().slice(0, 24000);
     } catch (e) { return ""; }
+  }
+  async function extractPdfWithLayout(file) {
+    var modern = await extractPdfLayoutWithPdfJs(file);
+    if (modern.text && modern.text.replace(/\s+/g, "").length >= 24) return modern;
+    var legacy = await extractPdfTextLegacy(file);
+    if (legacy && legacy.replace(/\s+/g, "").length > 0) return { text: legacy, pages: [] };
+    return modern;
+  }
+  async function extractPdfText(file) {
+    return (await extractPdfWithLayout(file)).text || "";
   }
 
   function toISO(y, m, d) {
@@ -398,23 +477,367 @@
     }
     return "";
   }
-  function parsePayslipText(text, fileName) {
-    var raw = String(text || "").replace(/\r/g, "\n").replace(/\u00a0/g, " ");
-    var flat = raw.replace(/\s+/g, " ").trim();
+  function splitPayslipLines(text) {
+    return String(text || "").replace(/\r/g, "\n").replace(/\u00a0/g, " ")
+      .split(/\n+/).map(function (l) { return l.replace(/\s+/g, " ").trim(); })
+      .filter(Boolean);
+  }
+  function stripAmountNoise(s) {
+    s = String(s || "");
+    s = s.replace(/\b\d{1,2}[\/.\-]\d{1,2}[\/.\-]\d{2,4}\b/g, " ");
+    s = s.replace(/\b(?:19|20)\d{2}[\/.\-]\d{1,2}[\/.\-]\d{1,2}\b/g, " ");
+    s = s.replace(/\d+(?:[.,]\d+)?\s*%/g, " ");
+    return s;
+  }
+  function amountsFromString(s) {
+    s = stripAmountNoise(s);
+    var re = new RegExp("(?:^|[^\\d.,])(" + AMT_TOKEN + ")(?![\\d.,])", "g"), m, out = [];
+    while ((m = re.exec(s))) { var v = parseItAmount(m[1]); if (v != null) out.push(v); }
+    return out;
+  }
+  function parseLooseNumber(tok) {
+    var v = parseItAmount(tok);
+    if (v != null) return v;
+    var s = String(tok || "").replace(/\s+/g, "").replace(/\./g, "").replace(",", ".");
+    var n = parseFloat(s);
+    return isNaN(n) ? null : n;
+  }
+  var NUM_LOOSE = "-?\\d{1,3}(?:\\.\\d{3})*,\\d{1,2}|-?\\d+,\\d{1,2}|-?\\d+\\.\\d{1,2}|-?\\d{1,3}(?:\\.\\d{3})+|-?\\d{1,3}";
+  function numbersFromString(s) {
+    s = stripAmountNoise(s);
+    var re = new RegExp("(?:^|[^\\d.,])(" + NUM_LOOSE + ")(?![\\d.,])", "g"), m, out = [];
+    while ((m = re.exec(s))) { var v = parseLooseNumber(m[1]); if (v != null) out.push(v); }
+    return out;
+  }
+  function onlyNumericLine(line) { return /^[\s\d.,€\-+()]+$/.test(String(line || "")); }
+  function findAmountInLines(lines, patterns, skipRe) {
+    for (var p = 0; p < patterns.length; p++) {
+      var re = new RegExp(patterns[p], "i");
+      for (var i = 0; i < lines.length; i++) {
+        var line = lines[i];
+        if (skipRe && skipRe.test(line)) continue;
+        var m = re.exec(line);
+        if (!m) continue;
+        var after = line.slice(m.index + m[0].length);
+        var nextLabel = /\b(?:netto|lordo|contributi|trattenute|ritenute|irpef|tfr|ferie|permessi|totale)\b/i.exec(after);
+        if (nextLabel && nextLabel.index >= 0) after = after.slice(0, nextLabel.index);
+        var amts = amountsFromString(after);
+        if (!amts.length && i + 1 < lines.length && onlyNumericLine(lines[i + 1]) && !(skipRe && skipRe.test(lines[i + 1]))) amts = amountsFromString(lines[i + 1]);
+        if (amts.length) return amts[amts.length - 1];
+      }
+    }
+    return null;
+  }
+  function findNumberInLines(lines, patterns, opts) {
+    opts = opts || {};
+    for (var p = 0; p < patterns.length; p++) {
+      var re = new RegExp(patterns[p], "i");
+      for (var i = 0; i < lines.length; i++) {
+        var line = lines[i];
+        if (opts.skip && opts.skip.test(line)) continue;
+        var m = re.exec(line);
+        if (!m) continue;
+        var after = line.slice(m.index + m[0].length);
+        var nums = numbersFromString(after);
+        if (!nums.length && i + 1 < lines.length && onlyNumericLine(lines[i + 1])) nums = numbersFromString(lines[i + 1]);
+        nums = nums.filter(function (v) { return v != null && v >= 0 && v <= (opts.max || 400); });
+        if (nums.length) return opts.pickLast ? nums[nums.length - 1] : nums[0];
+      }
+    }
+    return null;
+  }
+  function extractPayslipPeriod(raw, fileName) {
+    var lines = splitPayslipLines(raw);
+    function ok(mm, yy) { return mm && mm >= 1 && mm <= 12 && yy && yy >= 2000 && yy <= 2100 ? { mese: mm, anno: yy } : null; }
+    var monthsRe = "(gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre|gen|feb|mar|apr|mag|giu|lug|ago|set|sett|ott|nov|dic)";
+    var labelRe = /(?:periodo(?:\s+di\s+(?:paga|competenza))?|mese(?:\s+di\s+competenza)?|competenza|cedolino|busta\s+paga|paga\s+del\s+mese|retribuzione)/i;
+    function scanLine(line, needLabel) {
+      if (/presenze\s+mese|mese\s*\/\s*anno/i.test(line)) return null;
+      if (needLabel && !labelRe.test(line)) return null;
+      var mn = new RegExp("(?:^|[^a-z])" + monthsRe + "\\s*['’\\/\\-.]?\\s*((?:19|20)\\d{2})(?!\\d)", "i").exec(line);
+      if (mn) { var r = ok(monthFromToken(mn[1]), parseInt(mn[2], 10)); if (r) return r; }
+      var my = /(?:^|[^\d\/.\-])(0?[1-9]|1[0-2])[\/\-.]((?:19|20)\d{2})(?!\d)/.exec(line);
+      if (my) { var r2 = ok(parseInt(my[1], 10), parseInt(my[2], 10)); if (r2) return r2; }
+      var ym = /(?:^|[^\d\/.\-])((?:19|20)\d{2})[\/\-.](0?[1-9]|1[0-2])(?!\d)/.exec(line);
+      if (ym) { var r3 = ok(parseInt(ym[2], 10), parseInt(ym[1], 10)); if (r3) return r3; }
+      var dmy = /(\d{1,2})[\/.\-](\d{1,2})[\/.\-]((?:19|20)\d{2})/.exec(line);
+      if (dmy) { var r4 = ok(parseInt(dmy[2], 10), parseInt(dmy[3], 10)); if (r4) return r4; }
+      return null;
+    }
+    for (var i = 0; i < lines.length; i++) { var a = scanLine(lines[i], true); if (a) return a; }
+    if (fileName) {
+      var fn = String(fileName).replace(/[_\.]+/g, " ");
+      var f1 = scanLine(fn, false); if (f1) return f1;
+      var f2 = /(?:^|[^\d])(0?[1-9]|1[0-2])[\s\-_.]?((?:19|20)\d{2})(?!\d)/.exec(fn);
+      if (f2) { var r5 = ok(parseInt(f2[1], 10), parseInt(f2[2], 10)); if (r5) return r5; }
+    }
+    for (var j = 0; j < lines.length; j++) { var b = scanLine(lines[j], false); if (b) return b; }
+    return extractPeriod(raw, fileName);
+  }
+  function extractPayslipVoci(lines) {
+    var out = [], seen = {};
+    var voceRe = /(paga\s+base|retribuzione\s+base|minimo\s+tabellare|scatti|superminimo|indennit[aà]|straordinari[oa]?|festiv[oi]|notturn[oi]|premio|bonus|una\s+tantum|provvig|trasferta|rimborso|contribut|inps|irpef|addizional|detrazion|tfr|ferie|permess|\brol\b|conguaglio|acconto|anticip|trattenut|ritenut)/i;
+    for (var li = 0; li < lines.length; li++) {
+      var line = lines[li];
+      if (!voceRe.test(line)) continue;
+      if (/^tot(?:ale|\.)\b/i.test(line)) continue;
+      if (/c\/ditta|a\s+carico\s+(?:azienda|datore)|contributi\s+azienda|imponibile/i.test(line)) continue;
+      var firstAmtRe = new RegExp(AMT_TOKEN);
+      var am = firstAmtRe.exec(line);
+      var amts = am ? amountsFromString(line) : [];
+      var desc = "";
+      if (am && amts.length) {
+        desc = line.slice(0, am.index).replace(/[\s:.\-]+$/g, "").replace(/^\d{1,4}\s+/, "").trim();
+      } else if (li + 1 < lines.length && onlyNumericLine(lines[li + 1])) {
+        amts = amountsFromString(lines[li + 1]);
+        desc = line.replace(/[\s:.\-]+$/g, "").replace(/^\d{1,4}\s+/, "").trim();
+      }
+      if (!amts.length) continue;
+      var amt = amts[amts.length - 1];
+      if (!desc || desc.length < 2 || desc.length > 60) continue;
+      var key = desc.toLowerCase() + "|" + amt;
+      if (seen[key]) continue; seen[key] = 1;
+      var tipo = "competenza";
+      if (/contribut|inps|irpef|addizional|trattenut|ritenut/i.test(desc)) tipo = "trattenuta";
+      if (/tfr|ferie|permess|\brol\b/i.test(desc)) tipo = "info";
+      out.push({ descrizione: desc, importo: tipo === "trattenuta" ? -Math.abs(amt) : Math.abs(amt), tipo: tipo });
+    }
+    return out.slice(0, 30);
+  }
+  function tsNorm(s) { return String(s || "").replace(/\s+/g, " ").trim().toUpperCase(); }
+  function tsAmount(s) { return parseItAmount(String(s || "").replace(/\s+/g, "")); }
+  /* Cedolini TeamSystem ("Mod. Cedolino TS"): etichette e valori sono su righe
+     diverse e allineati per colonna, quindi vanno letti con le coordinate x/y. */
+  function parseTeamSystemLayout(pages, text, fileName) {
+    var items = [];
+    (pages || []).forEach(function (pg) {
+      (pg.rows || []).forEach(function (row) {
+        (row.items || []).forEach(function (it) {
+          if (it.rot || !it.str || !String(it.str).trim()) return;
+          items.push({ x: it.x, y: row.y, w: it.w || 0, str: it.str });
+        });
+      });
+    });
+    if (!items.length) return null;
+    var allLabels = items.map(function (it) { return tsNorm(it.str); });
+    var isTS = allLabels.indexOf("NETTO BUSTA") >= 0 && allLabels.indexOf("TOTALE LORDO") >= 0 &&
+      allLabels.some(function (s) { return /^TOT\.?\s*CONTR\.?\s*SOC\.?$/.test(s); });
+    if (!isTS) return null;
+    items.sort(function (a, b) { return (b.y - a.y) || (a.x - b.x); });
+    function labelsRight(y, x) {
+      return items.filter(function (it) { return it.x < 410 && Math.abs(it.y - y) <= 5 && it.x > x + 0.5; })
+        .sort(function (a, b) { return a.x - b.x; });
+    }
+    function valueFor(re) {
+      var label = null;
+      for (var i = 0; i < items.length; i++) {
+        if (items[i].x < 410 && re.test(tsNorm(items[i].str))) { label = items[i]; break; }
+      }
+      if (!label) return null;
+      var right = labelsRight(label.y, label.x);
+      var nextX = right.length ? right[0].x : 410;
+      var minX = label.x - 5, maxX = nextX - 2;
+      if (maxX <= minX) maxX = Math.min(410, minX + 50);
+      var lowerY = -Infinity;
+      items.forEach(function (it) {
+        if (it.x >= 410 || it === label) return;
+        if (tsAmount(it.str) != null) return;
+        if (Math.abs(it.x - label.x) <= 20 && it.y < label.y - 1 && it.y > lowerY) lowerY = it.y;
+      });
+      var cands = items.filter(function (it) {
+        if (it.y >= label.y - 1 || it.y < label.y - 50) return false;
+        if (it.y <= lowerY + 1) return false;
+        if (it.x < minX || it.x >= maxX) return false;
+        return tsAmount(it.str) != null;
+      }).sort(function (a, b) { return b.y - a.y; });
+      return cands.length ? tsAmount(cands[0].str) : null;
+    }
+    var monthNames = { GENNAIO: 1, FEBBRAIO: 2, MARZO: 3, APRILE: 4, MAGGIO: 5, GIUGNO: 6, LUGLIO: 7, AGOSTO: 8, SETTEMBRE: 9, OTTOBRE: 10, NOVEMBRE: 11, DICEMBRE: 12, "13A MENS.": 13, "13A MENS": 13, "13A MENSILITA'": 13, "13A MENSILITA": 13, TREDICESIMA: 13, "TREDICESIMA MENSILITA'": 13, "TREDICESIMA MENSILITA": 13 };
+    var period = null;
+    for (var mi = 0; mi < items.length && !period; mi++) {
+      var mon = monthNames[tsNorm(items[mi].str)];
+      if (!mon) continue;
+      for (var yi = 0; yi < items.length; yi++) {
+        var yy = items[yi];
+        if (Math.abs(yy.y - items[mi].y) <= 2 && yy.x > items[mi].x && yy.x < items[mi].x + 90 && /^(?:19|20)\d{2}$/.test(yy.str.trim())) {
+          period = { mese: mon, anno: parseInt(yy.str.trim(), 10) };
+          break;
+        }
+      }
+    }
+    if (!period) period = extractPayslipPeriod(text, fileName);
     var warnings = [];
-    var period = extractPeriod(raw, fileName) || extractPeriod(flat, fileName);
+    var now = new Date(), mese, anno;
+    if (period) { mese = period.mese; anno = period.anno; }
+    else {
+      mese = now.getMonth() + 1; anno = now.getFullYear();
+      warnings.push("Periodo non riconosciuto: impostato " + (MESI_LABEL[mese] || "13a mensilità") + " " + anno + ".");
+    }
+    var lordo = valueFor(/^TOTALE LORDO$/);
+    var contributi = valueFor(/^TOT\.?\s*CONTR\.?\s*SOC\.?$/);
+    var irpef = valueFor(/^TOT\.?\s*TRAT\.?\s*IRPEF$/);
+    var totTratt = valueFor(/^TOT\.?\s*TRATTENUTE$/);
+    var netto = valueFor(/^NETTO BUSTA$/);
+    var tfr = valueFor(/^TFR MESE$/);
+    var ferie = valueFor(/^FERIE RES\.?$/);
+    var permessi = valueFor(/^PERM\.?\s*RES\.?$/);
+    var arrAttuale = valueFor(/^ARR\.?\s*ATTUALE$/);
+    if (irpef == null) irpef = valueFor(/^IRPEF ERARIO$/);
+    var trattenute = null;
+    if (totTratt != null) {
+      /* In TeamSystem TOT. TRATTENUTE comprende contributi, IRPEF e altre ritenute:
+         lo separiamo per non contare due volte i contributi. */
+      if (contributi != null && totTratt >= contributi - 0.01) trattenute = round2(totTratt - contributi);
+      else trattenute = round2(totTratt);
+    }
+    lordo = lordo != null ? Math.abs(lordo) : null;
+    netto = netto != null ? Math.abs(netto) : null;
+    contributi = contributi != null ? Math.abs(contributi) : null;
+    irpef = irpef != null ? Math.abs(irpef) : null;
+    trattenute = trattenute != null ? Math.abs(trattenute) : null;
+    tfr = tfr != null ? Math.abs(tfr) : null;
+    if (lordo == null && netto == null) return null;
+    if (contributi == null) { contributi = 0; warnings.push("Contributi non riconosciuti: impostati a 0, controlla la busta paga."); }
+    if (trattenute == null) { trattenute = 0; if (!irpef) warnings.push("Trattenute non riconosciute: impostate a 0, controlla la busta paga."); }
+    if (irpef == null) irpef = 0;
+    if (tfr == null) tfr = 0;
+    if (lordo != null && netto != null && netto > lordo + 0.01) warnings.push("Il netto rilevato supera il lordo: verifica i valori nel PDF.");
+    var headerY = null, bottomY = null;
+    items.forEach(function (it) {
+      var n = tsNorm(it.str);
+      if (n === "DESCRIZIONE" && it.x < 200 && (headerY == null || it.y > headerY)) headerY = it.y;
+      if (n === "TOTALE LORDO" && it.x < 410) bottomY = it.y;
+    });
+    var trattX = null, statX = null;
+    items.forEach(function (it) {
+      if (headerY == null || Math.abs(it.y - headerY) > 2) return;
+      var n = tsNorm(it.str);
+      if (n === "TRATTENUTE") trattX = it.x;
+      else if (n === "STATISTICHE") statX = it.x;
+    });
+    if (trattX == null) trattX = 299;
+    if (statX == null) statX = 357;
+    function colOf(it) {
+      var re = it.x + (it.w || 0);
+      if (re < trattX - 1) return "comp";
+      if (re < statX - 1) return "tratt";
+      return "stat";
+    }
+    var tableRows = [];
+    if (headerY != null) {
+      var groups = [];
+      items.forEach(function (it) {
+        if (it.x >= 410) return;
+        if (it.y >= headerY - 2) return;
+        if (bottomY != null && it.y <= bottomY + 8) return;
+        var g = null;
+        for (var gi = 0; gi < groups.length; gi++) if (Math.abs(groups[gi].y - it.y) <= 2) { g = groups[gi]; break; }
+        if (!g) { g = { y: it.y, items: [] }; groups.push(g); }
+        g.items.push(it);
+      });
+      groups.sort(function (a, b) { return b.y - a.y; });
+      groups.forEach(function (g) { g.items.sort(function (a, b) { return a.x - b.x; }); tableRows.push(g); });
+    }
+    function rowDesc(row) {
+      return row.items.filter(function (it) {
+        return it.x >= 40 && it.x < 150 && !/^\s*\d+(?:[.,]\d+)?%\s*$/.test(it.str);
+      }).map(function (it) { return it.str; }).join(" ").replace(/\s+/g, " ").trim();
+    }
+    function rowAmounts(row) {
+      var cands = row.items.filter(function (it) {
+        if (it.x < 240 || it.x >= 410) return false;
+        if (it.str.indexOf("%") >= 0) return false;
+        return tsAmount(it.str) != null;
+      });
+      cands = cands.filter(function (c) {
+        var prev = row.items.filter(function (it) { return it.x < c.x && c.x - it.x < 28; }).sort(function (a, b) { return b.x - a.x; })[0];
+        return !(prev && /^Res\s*:/i.test(prev.str));
+      });
+      return cands.map(function (it) { return { amt: tsAmount(it.str), col: colOf(it), str: it.str, x: it.x }; });
+    }
+    function rowAmount(row, preferComp) {
+      var list = rowAmounts(row);
+      if (!list.length) return null;
+      if (preferComp) {
+        var c = list.filter(function (v) { return v.col === "comp"; })[0];
+        if (c) return c.amt;
+      }
+      return list[0].amt;
+    }
+    var strOre = null, strImp = null;
+    tableRows.forEach(function (row) {
+      var desc = rowDesc(row);
+      if (!/STRAORD/i.test(desc)) return;
+      if (strImp == null) { var amt = rowAmount(row, true); if (amt != null) strImp = Math.abs(amt); }
+      if (strOre == null) {
+        var qty = row.items.filter(function (it) { return it.x >= 150 && it.x < 189; })[0];
+        if (qty) { var qv = tsAmount(qty.str); if (qv != null && qv >= 0 && qv <= 120) strOre = qv; }
+      }
+    });
+    if (strOre == null && strImp != null) {
+      var oreM = /straord[^\n]{0,80}?(\d{1,3}(?:[.,]\d{1,2})?)\s*(?:ore|ora|h\b)/i.exec(String(text || "").replace(/\bfino\s+\d+(?:[.,]\d+)?\s*h\b/ig, " "));
+      if (oreM) { var ov = numIt(oreM[1]); if (ov != null && ov <= 120) strOre = ov; }
+    }
+    var voci = [], seenVoci = {}, bonus = 0;
+    tableRows.forEach(function (row) {
+      var desc = rowDesc(row);
+      if (!desc || desc.length < 2 || desc.length > 70) return;
+      if (/^(COMPETENZE|TRATTENUTE|STATISTICHE|DESCRIZIONE|CODICE)$/i.test(desc)) return;
+      var list = rowAmounts(row);
+      if (!list.length) return;
+      var pick = list[0];
+      var amt = pick.amt;
+      var tipo = pick.col === "tratt" ? "trattenuta" : (pick.col === "stat" ? "info" : "competenza");
+      if (/TFR|QUOTA\s+TFR|FERIE|PERMESS|\bROL\b/i.test(desc)) tipo = "info";
+      else if (/ULTERIORE\s+DETRAZ|INCREM\.?\s*ASSOG|INCREM\.?\s*MESI/i.test(desc)) tipo = "info";
+      else if (/ADDIZ|TRATTENUT|RITENUT|IRPEF|CONTRIBUT|INPS|RATA\s+ADDIZ|ACCONTO|TRATT\.|COVELCO/i.test(desc)) tipo = "trattenuta";
+      if (/^SOMMA\s+ART\.?\s*1\s+C\.?\s*4\s+L\.?\s*207\s*\/\s*24/i.test(desc) && pick.col === "comp") bonus += Math.abs(amt);
+      var key = desc.toLowerCase() + "|" + amt;
+      if (seenVoci[key]) return; seenVoci[key] = 1;
+      voci.push({ descrizione: desc, importo: tipo === "trattenuta" ? -Math.abs(amt) : Math.abs(amt), tipo: tipo });
+    });
+    var extraNetto = round2(bonus + (arrAttuale != null ? arrAttuale : 0));
+    if (lordo != null && netto != null && contributi != null && trattenute != null) {
+      var diffEq = round2(lordo - contributi - trattenute + extraNetto - netto);
+      if (Math.abs(diffEq) > Math.max(2, lordo * 0.02)) warnings.push("Lordo, contributi, trattenute e netto non tornano esattamente: controlla i valori estratti.");
+    }
+    var azienda = extractAzienda(text || "");
+    return {
+      mese: mese, anno: anno, lordo: lordo == null ? null : round2(lordo), netto: netto == null ? null : round2(netto),
+      contributi: round2(contributi), trattenute: round2(trattenute), irpef: round2(irpef), tfr: round2(tfr),
+      extraNetto: extraNetto,
+      ferie: ferie == null ? 0 : ferie, permessi: permessi == null ? 0 : permessi,
+      straordinarioOre: strOre == null ? 0 : strOre, straordinarioImporto: strImp == null ? 0 : round2(strImp),
+      azienda: azienda, note: azienda || "", warnings: warnings, periodRecognized: !!period, voci: voci.slice(0, 30)
+    };
+  }
+  function parsePayslipText(text, fileName, pages) {
+    if (pages && pages.length) {
+      var ts = parseTeamSystemLayout(pages, text, fileName);
+      if (ts) return ts;
+    }
+    var raw = String(text || "").replace(/\r/g, "\n").replace(/\u00a0/g, " ");
+    var lines = splitPayslipLines(raw);
+    var flat = lines.join(" ");
+    var warnings = [];
+    var period = extractPayslipPeriod(raw, fileName);
     var now = new Date(), mese, anno;
     if (period) { mese = period.mese; anno = period.anno; }
     else {
       mese = now.getMonth() + 1; anno = now.getFullYear();
       warnings.push("Periodo non riconosciuto: impostato " + MESI_LABEL[mese] + " " + anno + ".");
     }
-    var netto = findAmountAfter(flat, ["netto\\s+(?:a\\s+pagare|in\\s+busta|busta|paga|spettante|mensile|dipendente|del\\s+mese|da\\s+pagare)", "netto\\s*[:=]", "\\bnetto\\b"]);
-    var lordo = findAmountAfter(flat, ["totale\\s+competenze", "totale\\s+lordo", "lordo\\s+(?:busta|paga|mensile|spettante|totale)", "retribuzione\\s+lorda", "totale\\s+spettanze", "competenze\\s+totali", "\\blordo\\b"]);
-    var contributi = findAmountAfter(flat, ["totale\\s+contributi", "contributi\\s+(?:previdenziali|inps|c\\/ditta|a\\s+carico|sociali)", "oneri\\s+sociali", "ritenute?\\s+previdenziali", "\\bcontributi\\b", "\\binps\\b"]);
-    var irpef = findAmountAfter(flat, ["ritenuta\\s+irpef", "imposta\\s+irpef", "irpef\\s+(?:netta|lorda|trattenuta|dipendente|mesile|mensile)?", "\\birpef\\b"]);
-    var trattenute = findAmountAfter(flat, ["totale\\s+(?:delle\\s+)?trattenute", "totale\\s+(?:delle\\s+)?ritenute", "trattenute\\s+totali", "ritenute\\s+totali", "trattenute\\s+(?:fiscali|irpef|e\\s+altro)", "ritenute\\s+(?:fiscali|totali)", "\\btrattenute\\b", "\\britenute\\b"]);
-    var tfr = findAmountAfter(flat, ["tfr\\s+(?:maturato|quota|anno|mensile|azienda|netto)", "quota\\s+tfr", "trattamento\\s+(?:di\\s+)?fine\\s+rapporto", "\\btfr\\b"]);
+    function amountBy(patterns, skipRe) {
+      var v = findAmountInLines(lines, patterns, skipRe);
+      if (v == null) v = findAmountAfter(flat, patterns);
+      return v;
+    }
+    var netto = amountBy(["netto\\s+(?:a\\s+pagare|in\\s+busta|busta|paga|spettante|mensile|dipendente|del\\s+mese|da\\s+pagare|totale|arrotondato)", "totale\\s+netto", "importo\\s+netto", "netto\\s*[:=]", "\\bnetto\\b"]);
+    var lordo = amountBy(["totale\\s+competenze", "totale\\s+spettanze", "totale\\s+lordo", "totale\\s+retribuzione", "retribuzione\\s+lorda", "lordo\\s+(?:busta|paga|mensile|spettante|totale|retribuzione)", "competenze\\s+totali", "\\blordo\\b"]);
+    var contributi = amountBy(["totale\\s+contributi", "contributi\\s+(?:previdenziali|inps|a\\s+carico|sociali|dipendente)", "oneri\\s+sociali", "ritenute?\\s+previdenziali", "\\bcontributi\\b", "\\binps\\b"], /c\/ditta|a\s+carico\s+(?:azienda|datore)|contributi\s+azienda/i);
+    var irpef = amountBy(["ritenuta\\s+irpef", "imposta\\s+irpef", "irpef\\s+(?:netta|lorda|trattenuta|dipendente|mesile|mensile)?", "\\birpef\\b"], /imponibile/i);
+    var trattenute = amountBy(["totale\\s+(?:delle\\s+)?trattenute", "totale\\s+(?:delle\\s+)?ritenute", "trattenute\\s+totali", "ritenute\\s+totali", "trattenute\\s+(?:fiscali|irpef|e\\s+altro)", "ritenute\\s+(?:fiscali|totali)", "\\btrattenute\\b", "\\britenute\\b"]);
+    var tfr = amountBy(["tfr\\s+(?:maturato|quota|anno|mensile|azienda|netto|accantonato|lordo)", "quota\\s+tfr", "trattamento\\s+(?:di\\s+)?fine\\s+rapporto", "fondo\\s+tfr", "\\btfr\\b"]);
     netto = netto != null ? Math.abs(netto) : null;
     lordo = lordo != null ? Math.abs(lordo) : null;
     contributi = contributi != null ? Math.abs(contributi) : null;
@@ -444,35 +867,60 @@
     if (irpef == null) irpef = 0;
     if (tfr == null) tfr = 0;
     if (lordo != null && netto != null && netto > lordo + 0.01) warnings.push("Il netto rilevato supera il lordo: verifica i valori nel PDF.");
-
-    var ferie = findNumberAfter(flat, ["ferie\\s+(?:residu\\w*|residuo|rimanent\\w*|spettant\\w*|da\\s+godere)", "(?:residu\\w*|saldo|rimanenz\\w*)\\s+(?:ferie|giorni\\s+ferie)", "ferie[^\\d]{0,40}?residu\\w*", "\\bferie\\b"], 26);
-    var permessi = findNumberAfter(flat, ["permess[oi]\\s+(?:residu\\w*|rimanent\\w*|spettant\\w*)", "(?:residu\\w*|saldo|rimanenz\\w*)\\s+(?:permess[oi]|ore\\s+permess[oi])", "permess[oi][^\\d]{0,40}?residu\\w*", "\\bpermess[oi]\\b", "ore\\s+permess[oi]"], 26);
-    var strOre = null, strImp = null;
-    var strRe = /straordinari[oa]?/gi, sm;
-    while ((sm = strRe.exec(flat))) {
-      var seg = flat.slice(sm.index, sm.index + 150);
-      var oreM = /(\d{1,2}(?:[.,]\d{1,2})?)\s*(?:ore|ora|h\b)/i.exec(seg) || /ore\s*[:=]?\s*(\d{1,2}(?:[.,]\d{1,2})?)/i.exec(seg);
-      if (oreM && strOre == null) { var ov = numIt(oreM[1]); if (ov != null && ov <= 120) strOre = ov; }
-      var amts = [], ar = new RegExp(AMT_TOKEN, "g"), am;
-      while ((am = ar.exec(seg))) amts.push(parseItAmount(am[0]));
-      if (amts.length) {
-        if (strOre != null && amts.length > 1 && Math.abs(amts[0] - strOre) < 0.01) strImp = Math.abs(amts[1]);
-        else strImp = Math.abs(amts[0]);
-      }
-      if (strOre != null && strImp != null) break;
+    if (lordo != null && netto != null && contributi != null && trattenute != null) {
+      var diffEq = round2(lordo - contributi - trattenute - netto);
+      if (Math.abs(diffEq) > Math.max(2, lordo * 0.02)) warnings.push("Lordo, contributi, trattenute e netto non tornano esattamente: controlla i valori estratti.");
     }
+
+    var ferieExplicit = ["ferie\\s+(?:residu\\w*|rimanent\\w*|da\\s+godere)", "(?:residu\\w*|rimanenz\\w*|saldo)\\s+(?:ferie|giorni\\s+ferie)", "ferie[^\\n]{0,30}?(?:residu\\w*|rimanent\\w*)"];
+    var ferie = findNumberInLines(lines, ferieExplicit, { max: 365 });
+    if (ferie == null) ferie = findNumberInLines(lines, ["\\bferie\\b"], { max: 365, pickLast: true });
+    if (ferie == null) ferie = findNumberAfter(flat, ["ferie\\s+(?:residu\\w*|residuo|rimanent\\w*|spettant\\w*|da\\s+godere)", "(?:residu\\w*|saldo|rimanenz\\w*)\\s+(?:ferie|giorni\\s+ferie)", "\\bferie\\b"], 26);
+    var permessiExplicit = ["permess[oi]\\s+(?:residu\\w*|rimanent\\w*)", "(?:residu\\w*|rimanenz\\w*|saldo)\\s+(?:permess[oi]|ore\\s+permess[oi])", "permess[oi][^\\n]{0,30}?(?:residu\\w*|rimanent\\w*)"];
+    var permessi = findNumberInLines(lines, permessiExplicit, { max: 500 });
+    if (permessi == null) permessi = findNumberInLines(lines, ["\\bpermess[oi]\\b", "ore\\s+permess[oi]"], { max: 500, pickLast: true });
+    if (permessi == null) permessi = findNumberAfter(flat, ["permess[oi]\\s+(?:residu\\w*|rimanent\\w*|spettant\\w*)", "(?:residu\\w*|saldo|rimanenz\\w*)\\s+(?:permess[oi]|ore\\s+permess[oi])", "\\bpermess[oi]\\b"], 26);
+
+    var strOre = null, strImp = null;
+    var strLines = lines.filter(function (l) { return /straordinari[oa]?|straord\./i.test(l); });
+    strLines.forEach(function (line) {
+      if (strOre == null) {
+        var lineForOre = line.replace(/\bfino\s+\d+(?:[.,]\d+)?\s*h\b/ig, " ");
+        var om = /(\d{1,3}(?:[.,]\d{1,2})?)\s*(?:ore|ora|h\b)/i.exec(lineForOre) || /ore\s*[:=]?\s*(\d{1,3}(?:[.,]\d{1,2})?)/i.exec(lineForOre);
+        if (om) { var ov = numIt(om[1]); if (ov != null && ov <= 120) strOre = ov; }
+      }
+      if (strImp == null) {
+        var am = amountsFromString(line);
+        if (am.length >= 2 && am[0] <= 120 && am[1] !== am[0]) {
+          if (strOre == null) strOre = am[0];
+          strImp = Math.abs(am[1]);
+        } else if (am.length) {
+          strImp = Math.abs(am[am.length - 1]);
+          if (strOre == null && am.length === 1) {
+            var before = line.slice(0, line.search(new RegExp(AMT_TOKEN)));
+            var nums = numbersFromString(before).filter(function (v) { return v > 0 && v <= 120; });
+            if (nums.length) strOre = nums[nums.length - 1];
+          }
+        }
+      }
+    });
     if (strOre == null) {
-      var oreBefore = /ore\s+(?:di\s+)?straordinari[oa]?[^\d]{0,14}?(\d{1,2}(?:[.,]\d{1,2})?)/i.exec(flat);
+      var oreBefore = /ore\s+(?:di\s+)?straordinari[oa]?[^\d]{0,14}?(\d{1,3}(?:[.,]\d{1,2})?)/i.exec(flat);
       if (oreBefore) { var ov2 = numIt(oreBefore[1]); if (ov2 != null && ov2 <= 120) strOre = ov2; }
+    }
+    if (strImp == null && strOre != null) {
+      var am2 = findAmountAfter(flat, ["straordinari[oa]?"]);
+      if (am2 != null) strImp = Math.abs(am2);
     }
 
     var azienda = extractAzienda(raw);
+    var voci = extractPayslipVoci(lines);
     return {
       mese: mese, anno: anno, lordo: lordo == null ? null : round2(lordo), netto: netto == null ? null : round2(netto),
       contributi: round2(contributi), trattenute: round2(trattenute), irpef: round2(irpef), tfr: round2(tfr),
       ferie: ferie == null ? 0 : ferie, permessi: permessi == null ? 0 : permessi,
       straordinarioOre: strOre == null ? 0 : strOre, straordinarioImporto: strImp == null ? 0 : round2(strImp),
-      azienda: azienda, note: azienda || "", warnings: warnings, periodRecognized: !!period
+      azienda: azienda, note: azienda || "", warnings: warnings, periodRecognized: !!period, voci: voci
     };
   }
   async function analyzePayslip(file) {
@@ -480,13 +928,14 @@
     var isPdf = /pdf/i.test(file.type || "") || /\.pdf$/i.test(file.name || "");
     if (!isPdf) throw new Error("Carica la busta paga in formato PDF (per foto o altri formati usa l'inserimento manuale).");
     var att = await processAttachment(file);
-    var text = await extractPdfText(file);
+    var extracted = await extractPdfWithLayout(file);
+    var text = extracted.text || "";
     if (!text || text.replace(/\s+/g, "").length < 24) {
-      return { ok: false, att: att, text: text || "", parsed: null, reason: "no-text", message: "Il PDF non contiene testo leggibile (probabile scansione o immagine)." };
+      return { ok: false, att: att, text: text || "", parsed: null, reason: "no-text", message: "Il PDF non contiene testo selezionabile (probabile scansione o immagine). Scarica il cedolino originale in PDF dall'azienda/INPS oppure inserisci i dati manualmente." };
     }
-    var parsed = parsePayslipText(text, file.name || "");
+    var parsed = parsePayslipText(text, file.name || "", extracted.pages || []);
     if (!parsed || (parsed.lordo == null && parsed.netto == null)) {
-      return { ok: false, att: att, text: text, parsed: parsed || null, reason: "no-data", message: "Non sono riuscito a riconoscere lordo e netto nel PDF." };
+      return { ok: false, att: att, text: text, parsed: parsed || null, reason: "no-data", message: "Ho letto il testo del PDF ma non ho trovato lordo e netto con etichette riconoscibili. Controlla il cedolino o compila i campi manualmente." };
     }
     return { ok: true, att: att, text: text, parsed: parsed };
   }
@@ -1043,7 +1492,7 @@
 
   VF.files = {
     readAsDataURL: readAsDataURL, dataUrlSize: dataUrlSize, processAttachment: processAttachment,
-    compressImage: compressImage, extractPdfText: extractPdfText, detectDateInfo: detectDateInfo,
+    compressImage: compressImage, extractPdfText: extractPdfText, extractPdfWithLayout: extractPdfWithLayout, detectDateInfo: detectDateInfo,
     guessDocumentInfo: guessDocumentInfo, nameFromFile: nameFromFile,
     downloadAttachment: downloadAttachment, resolveAttachment: resolveAttachment, fileToAnalysis: fileToAnalysis,
     parsePayslipText: parsePayslipText, analyzePayslip: analyzePayslip,

@@ -14,8 +14,35 @@
   var mem = {};                /* id -> {dataUrl,fileName,fileType,size} */
   var loading = {};            /* id -> Promise record */
   var dataUrlToId = new Map();
+  var key = null;              /* chiave AES-GCM di sessione (null = archivio in chiaro) */
+  var AAD = "VitaFacile:attachment:v1";
+  var failedToast = false;
 
   function hasIDB() { return typeof window.indexedDB !== "undefined" && window.indexedDB !== null; }
+  function setKey(k) { key = k || null; }
+  function hasKey() { return !!key; }
+  function cryptoOK() { return !!(VF.crypto && VF.crypto.available && VF.crypto.available()); }
+  function blobBytes(blob) {
+    if (blob && typeof blob.arrayBuffer === "function") return blob.arrayBuffer().then(function (b) { return new Uint8Array(b); });
+    return new Promise(function (resolve, reject) {
+      var r = new FileReader();
+      r.onload = function () { resolve(new Uint8Array(r.result)); };
+      r.onerror = function () { reject(new Error("Impossibile leggere l'allegato.")); };
+      r.readAsArrayBuffer(blob);
+    });
+  }
+  async function encryptBlob(blob, k) {
+    var bytes = await blobBytes(blob);
+    var enc = await VF.crypto.encryptBytes(k || key, bytes, AAD);
+    return { iv: enc.iv, ct: VF.crypto.unb64(enc.ct) };
+  }
+  async function decryptRecord(rec) {
+    if (!rec || !rec.enc) return rec;
+    if (!key) throw new Error("Archivio bloccato.");
+    var bytes = await VF.crypto.decryptBytes(key, rec.iv, VF.crypto.b64(rec.ct), AAD);
+    rec.blob = new Blob([bytes], { type: rec.fileType || "application/octet-stream" });
+    return rec;
+  }
   function newId() { return "att-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10); }
 
   function openDB() {
@@ -142,7 +169,6 @@
     var fileName = meta.fileName || (blob && blob.name) || "allegato";
     var fileType = meta.fileType || (blob && blob.type) || "application/octet-stream";
     var size = (blob && blob.size) || meta.size || 0;
-    var rec = { id: id, fileName: fileName, fileType: fileType, size: size, blob: blob, createdAt: new Date().toISOString() };
     var result = { attId: id, fileName: fileName, fileType: fileType, size: size };
     if (!blob) return Promise.resolve(result);
     return init().then(function () {
@@ -150,22 +176,34 @@
     }).then(function (arr) {
       var db = arr[0];
       if (!db) return { attId: "", fileName: fileName, fileType: fileType, size: size };
-      return new Promise(function (resolve, reject) {
-        var tx;
-        try { tx = db.transaction(STORE, "readwrite"); } catch (e) { reject(e); return; }
-        tx.objectStore(STORE).put(rec);
-        tx.oncomplete = function () {
-          known[id] = true;
-          pending[id] = Date.now();
-          if (!mem[id]) mem[id] = { fileName: fileName, fileType: fileType, size: size };
-          try { window.dispatchEvent(new CustomEvent("vf-attachment-stored")); } catch (e) {}
-          resolve(result);
-        };
-        tx.onerror = function () { reject(new Error("Impossibile salvare l'allegato sul dispositivo.")); };
-        tx.onabort = function () { reject(new Error("Salvataggio allegato non riuscito (spazio esaurito?).")); };
+      var createdAt = new Date().toISOString();
+      var prep = key
+        ? encryptBlob(blob, key).then(function (enc) {
+            return { id: id, fileName: fileName, fileType: fileType, size: size, enc: 1, iv: enc.iv, ct: enc.ct, createdAt: createdAt };
+          })
+        : Promise.resolve({ id: id, fileName: fileName, fileType: fileType, size: size, blob: blob, createdAt: createdAt });
+      return prep.then(function (rec) {
+        return new Promise(function (resolve, reject) {
+          var tx;
+          try { tx = db.transaction(STORE, "readwrite"); } catch (e) { reject(e); return; }
+          tx.objectStore(STORE).put(rec);
+          tx.oncomplete = function () {
+            known[id] = true;
+            pending[id] = Date.now();
+            if (!mem[id]) mem[id] = { fileName: fileName, fileType: fileType, size: size };
+            try { window.dispatchEvent(new CustomEvent("vf-attachment-stored")); } catch (e) {}
+            resolve(result);
+          };
+          tx.onerror = function () { reject(new Error("Impossibile salvare l'allegato sul dispositivo.")); };
+          tx.onabort = function () { reject(new Error("Salvataggio allegato non riuscito (spazio esaurito?).")); };
+        });
       });
     }).catch(function (err) {
       if (err && /Spazio di archiviazione/.test(err.message || "")) throw err;
+      if (!failedToast) {
+        failedToast = true;
+        try { if (VF.ui && VF.ui.toast) VF.ui.toast("Impossibile archiviare l'allegato sul dispositivo: resta collegato alla scheda. Controlla lo spazio libero.", "err"); } catch (e) {}
+      }
       return { attId: "", fileName: fileName, fileType: fileType, size: size };
     });
   }
@@ -195,7 +233,10 @@
     loading[id] = init().then(function () {
       return withStore("readonly", function (st) { var o = {}; var r = st.get(id); r.onsuccess = function () { o.result = r.result || null; }; return o; });
     }).then(function (rec) {
-      delete loading[id];
+      if (!rec) { delete loading[id]; return null; }
+      if (rec.enc && !key) { delete loading[id]; return null; }
+      return decryptRecord(rec).then(function (dec) { delete loading[id]; return dec; });
+    }).then(function (rec) {
       if (rec && rec.id) {
         known[id] = true;
         mem[id] = { fileName: rec.fileName || (mem[id] && mem[id].fileName) || "allegato", fileType: rec.fileType || "application/octet-stream", size: rec.size || (rec.blob && rec.blob.size) || 0, dataUrl: mem[id] && mem[id].dataUrl };
@@ -445,6 +486,109 @@
     }).catch(function () { return 0; });
   }
 
+  function allIds() {
+    return withStore("readonly", function (st) {
+      var o = {};
+      var r = st.getAllKeys();
+      r.onsuccess = function () { o.result = (r.result || []).filter(function (x) { return typeof x === "string"; }); };
+      return o;
+    }).then(function (ids) { return ids || []; }).catch(function () { return []; });
+  }
+  function rawPut(rec) {
+    return withStore("readwrite", function (st) { st.put(rec); return {}; });
+  }
+  /* Ricifra (o decifra) tutti gli allegati passando da oldKey a newKey.
+     newKey null = archivio in chiaro.
+     Prima prepara tutti i record in memoria (nessuna scrittura parziale se una
+     decifratura fallisce), poi li scrive e in caso di errore ripristina gli originali. */
+  async function rekey(oldKey, newKey) {
+    if (newKey && !cryptoOK()) throw new Error("La cifratura richiede una connessione sicura (HTTPS o localhost).");
+    if (!persistent()) { key = newKey || null; return 0; }
+    var ids = await allIds(), prepared = [];
+    for (var i = 0; i < ids.length; i++) {
+      var id = ids[i];
+      var rec = await withStore("readonly", function (st) { var o = {}; var r = st.get(id); r.onsuccess = function () { o.result = r.result || null; }; return o; });
+      if (!rec) continue;
+      var bytes = null;
+      if (rec.enc) {
+        if (!oldKey) throw new Error("Impossibile leggere un allegato cifrato senza la chiave.");
+        bytes = await VF.crypto.decryptBytes(oldKey, rec.iv, VF.crypto.b64(rec.ct), AAD);
+      } else if (rec.blob) {
+        bytes = await blobBytes(rec.blob);
+      }
+      var base = { id: rec.id, fileName: rec.fileName, fileType: rec.fileType, size: rec.size, createdAt: rec.createdAt };
+      if (newKey) {
+        if (bytes) {
+          var enc = await VF.crypto.encryptBytes(newKey, bytes, AAD);
+          base.enc = 1; base.iv = enc.iv; base.ct = VF.crypto.unb64(enc.ct);
+        } else if (rec.enc) {
+          base.enc = 1; base.iv = rec.iv; base.ct = rec.ct;
+        }
+      } else if (bytes) {
+        base.blob = new Blob([bytes], { type: rec.fileType || "application/octet-stream" });
+      }
+      prepared.push({ original: rec, next: base });
+    }
+    var written = [];
+    try {
+      for (var j = 0; j < prepared.length; j++) {
+        await rawPut(prepared[j].next);
+        written.push(prepared[j]);
+      }
+    } catch (e) {
+      for (var k = written.length - 1; k >= 0; k--) {
+        try { await rawPut(written[k].original); } catch (e2) {}
+      }
+      throw e;
+    }
+    key = newKey || null;
+    mem = {};
+    loading = {};
+    dataUrlToId = new Map();
+    return prepared.length;
+  }
+  async function verifyAll() {
+    var res = { ok: true, total: 0, failed: 0, errors: [] };
+    if (!persistent()) return res;
+    var records;
+    try {
+      records = await withStore("readonly", function (st) {
+        var o = {};
+        var r = st.getAll();
+        r.onsuccess = function () { o.result = r.result || []; };
+        return o;
+      });
+    } catch (e) {
+      res.ok = false; res.failed = 1; res.errors.push("Archivio allegati non leggibile.");
+      return res;
+    }
+    records = records || [];
+    for (var i = 0; i < records.length; i++) {
+      var rec = records[i];
+      res.total++;
+      try {
+        if (!rec || typeof rec.id !== "string") throw new Error("Record allegato non valido.");
+        if (rec.enc) {
+          if (!key) throw new Error("Archivio bloccato.");
+          if (typeof rec.iv !== "string" || !rec.ct) throw new Error("Dati cifrati mancanti.");
+          await VF.crypto.decryptBytes(key, rec.iv, VF.crypto.b64(rec.ct), AAD);
+        } else if (rec.blob) {
+          await blobBytes(rec.blob);
+        } else {
+          throw new Error("Contenuto allegato mancante.");
+        }
+      } catch (e) {
+        res.ok = false; res.failed++;
+        if (res.errors.length < 5) res.errors.push(rec && rec.id ? rec.id : "sconosciuto");
+      }
+    }
+    return res;
+  }
+
+  function forget() {
+    mem = {}; loading = {}; dataUrlToId = new Map();
+  }
+
   async function clearAll() {
     try { await init(); } catch (e) {}
     mem = {}; known = {}; pending = {}; loading = {}; dataUrlToId = new Map();
@@ -564,11 +708,12 @@
   VF.attachments = {
     DB_NAME: DB_NAME, STORE: STORE,
     init: init, available: persistent,
+    setKey: setKey, hasKey: hasKey, rekey: rekey, forget: forget,
     newId: newId, putBlob: putBlob, putDataUrl: putDataUrl, get: get, toDataUrl: toDataUrl,
     remember: remember, lookupDataUrl: lookupDataUrl, adopt: adopt,
     hydrateTree: hydrateTree, ensureTreeStored: ensureTreeStored, slimTree: slimTree,
     collectIds: collectIds, prune: prune, clearAll: clearAll,
-    stats: stats, requestPersistent: requestPersistent,
+    stats: stats, verifyAll: verifyAll, requestPersistent: requestPersistent,
     dataUrlToBlob: dataUrlToBlob, dataUrlSize: dataUrlSize, blobToDataUrl: blobToDataUrl,
     compressImageFile: compressImageFile, loadImage: loadImage, readAsDataURL: blobToDataUrl
   };

@@ -225,6 +225,7 @@
     D.collect().forEach(function (i) { if (i.data === iso) out.push(Object.assign({ kind: "deadline" }, i)); });
     D.familyEvents().forEach(function (e) {
       if (e.data !== iso) return;
+      if (e.tipo === "Scadenza") return; /* già inclusa da D.collect come scadenza */
       var m = (VF.db().family.members || []).filter(function (x) { return x.id === e.memberId; })[0];
       out.push({ kind: "family", id: "ev-" + e.id, titolo: e.titolo, categoria: "Famiglia", icon: e.tipo === "Scuola" ? "grad" : e.tipo === "Spesa condivisa" ? "wallet" : "users", data: e.data, ora: e.ora || "", importo: e.importo, note: e.note || "", sourceLabel: "Famiglia" + (m ? " · " + m.nome : ""), event: e, scope: "famiglia" });
     });

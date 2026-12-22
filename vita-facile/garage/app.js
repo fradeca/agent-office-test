@@ -95,10 +95,17 @@ try{ var raw=localStorage.getItem(LS_KEY); DB = normalizeDB(raw ? JSON.parse(raw
 var ui={ view:"dashboard", vehicleId:"", maintQ:"", maintType:"", expQ:"", expCat:"", docQ:"", docType:"", dlFilter:"tutte" };
 var confirmCb=null;
 
-function notifyParent(){
-  try{ if(window.parent && window.parent!==window) window.parent.postMessage({type:"vf-garage-data",data:slimGarage(DB)},"*"); }catch(e){}
+function vfTargetOrigin(){
+  try{ var o=window.location.origin; return (o && o!=="null") ? o : "*"; }catch(e){ return "*"; }
 }
-window.addEventListener("message",function(ev){ if(ev.data && ev.data.type==="vf-request-garage") notifyParent(); });
+function notifyParent(){
+  try{ if(window.parent && window.parent!==window) window.parent.postMessage({type:"vf-garage-data",data:slimGarage(DB)},vfTargetOrigin()); }catch(e){}
+}
+window.addEventListener("message",function(ev){
+  if(ev.source && ev.source!==window.parent) return;
+  try{ if(window.location.origin!=="null" && ev.origin!==window.location.origin) return; }catch(e){ return; }
+  if(ev.data && ev.data.type==="vf-request-garage") notifyParent();
+});
 function hasAttachmentsModule(){
   try{ return !!(window.VF && VF.attachments && VF.attachments.available && VF.attachments.available()); }catch(e){ return false; }
 }

@@ -47,6 +47,10 @@
     try { history.replaceState(null, "", "#" + view); } catch (e) {}
   };
   V.render = function () {
+    if (!db()) {
+      if (VF.openRecovery) { try { VF.openRecovery(new Error("L'archivio non è disponibile. Sblocca l'app o importa un backup.")); } catch (e) {} }
+      return;
+    }
     var view = V.state.view || "dashboard";
     var content = document.getElementById("content");
     var host = document.getElementById("garageHost");
@@ -340,7 +344,11 @@
 
   /* ---------- condivisione ---------- */
   V.explainModal = function (title, text, askQuery) {
-    var body = '<div class="modal-body"><div class="ai-explain">' + text.split("\n").map(function (line) { return line.trim() ? "<p>" + U.esc(line) + "</p>" : ""; }).join("") + '</div><p class="ai-disclaimer">' + UI.ico("info") + " Spiegazione generata sui dati salvati. Non sostituisce il parere di un professionista.</p></div>" +
+    var body = '<div class="modal-body"><div class="ai-explain">' + text.split("\n").map(function (line) {
+      var t = line.trim();
+      if (!t) return "";
+      return "<p>" + U.esc(t).replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>") + "</p>";
+    }).join("") + '</div><p class="ai-disclaimer">' + UI.ico("info") + " Spiegazione generata sui dati salvati. Non sostituisce il parere di un professionista.</p></div>" +
       '<div class="modal-foot"><button class="btn btn-ghost" onclick="VF.closeModal()">Chiudi</button>' + (askQuery ? '<button class="btn btn-primary" onclick="VF.views.askFromModal(' + U.esc(JSON.stringify(askQuery)) + ')">' + UI.ico("bot") + " Chiedi all'Assistente</button>" : "") + "</div>";
     UI.openModal(title, "Lettura guidata dei tuoi dati", body, "", { wide: true });
   };
