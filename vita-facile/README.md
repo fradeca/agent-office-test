@@ -14,6 +14,10 @@ PWA in italiano che riunisce in un unico posto documenti, scadenze, auto, lavoro
 
   Poi apri `http://localhost:8080` (o la porta indicata). Da Chrome/Edge puoi installarla come app ("Installa app"). Il service worker funziona solo su `localhost` o HTTPS e mette in cache anche il Garage per l'uso offline.
 
+## Tour di primo accesso
+
+Al primo avvio l'app mostra un **tour interattivo** con popup e evidenziazione degli elementi principali: benvenuto, Dashboard, menu delle sezioni, Lavoro e stipendio (buste paga), Documenti, Assistente AI, Profilo/sicurezza/backup e schermata finale. Si naviga con **Avanti/Indietro**, i puntini o le frecce della tastiera; **Esc** o **Salta** chiudono il tour. Al termine lo stato viene salvato in `localStorage` (`vitaFacile.tour.v1`) e non viene più mostrato automaticamente; si può riaprire da **Profilo e backup → Rivedi il tour** o dal pulsante **Rivedi il tour** nella barra laterale (forzare con `?tour=1`, disattivare con `?tour=0`). Quando sarà introdotto il login, il tour automatico andrà mostrato solo agli utenti non autenticati. Il file del tour è `js/tour.js`, incluso nella cache del service worker e coperto dai test `tests/test-tour.js` e `tests/e2e-browser.js`. Nessun dato viene inviato: il tour è statico e funziona offline.
+
 ## App per telefono (Android e iPhone)
 
 **1. PWA — subito su qualsiasi telefono (consigliata per iPhone)**
@@ -25,13 +29,15 @@ Dopo il push su `main`, apri sul telefono:
 - **iPhone (Safari)**: *Condividi* → *Aggiungi alla schermata Home*.
 L'app si apre a tutto schermo, funziona offline e salva i dati solo sul telefono (per spostarli usa Esporta/Importa backup).
 
+Sul telefono il layout tiene conto di notch, Dynamic Island e barra di stato (`viewport-fit=cover` + `env(safe-area-inset-*)`): la barra superiore con il titolo della sezione, il menu laterale, i modali, la schermata di blocco, i toast e il tour non vengono più coperti da orario, icone di sistema o home indicator. Le altezze usano `100dvh` quando supportato, così la barra indirizzi del browser mobile non taglia i contenuti.
+
 **2. APK Android nativo (nessuna installazione di strumenti sul PC)**
 Il workflow GitHub Actions **VitaFacile Android (APK)** (`.github/workflows/vita-facile-android.yml`) viene eseguito a ogni push su `main` che tocca `vita-facile/**`, oppure a mano da *Actions → VitaFacile Android (APK) → Run workflow*. Al termine:
 
 - scarica l'artifact **VitaFacile-Android-APK** dalla pagina del run, oppure
 - scarica `VitaFacile-Android.apk` dalla Release prerelease creata dal run manuale.
 
-Trasferisci l'APK sul telefono e aprilo per installarlo (abilita *Installa app sconosciute* se richiesto). È un APK **debug** firmato con la chiave debug di Android: va bene per uso personale, non per il Play Store.
+Trasferisci l'APK sul telefono e aprilo per installarlo (abilita *Installa app sconosciute* se richiesto). È un APK **debug** firmato con la chiave debug di Android: va bene per uso personale, non per il Play Store. Le build APK generate da GitHub Actions possono avere una firma debug diversa tra un run e l'altro: prima di aggiornare esporta un backup `.vfbackup` da Profilo e backup; se Android rifiuta l'aggiornamento per firma diversa, disinstalla la versione vecchia (perdendo i dati locali) e reimporta il backup nella nuova.
 
 In locale (con Node 20 e Android Studio/JDK 21):
 
@@ -44,6 +50,15 @@ npm run android:build   # genera android/app/build/outputs/apk/debug/app-debug.a
 
 **3. iPhone — IPA non firmato**
 Il workflow **VitaFacile iOS (IPA)** (`.github/workflows/vita-facile-ios.yml`) produce `VitaFacile.ipa` non firmato (artifact `VitaFacile-iOS-IPA` o prerelease). Per installarlo su iPhone serve firmarlo con il proprio account Apple (Xcode, AltStore/SideStore o servizio di firma). Senza firma, su iPhone usa la PWA al punto 1.
+
+## Aggiornare l'app già installata
+
+- **PWA installata da browser (PC, Android, iPhone/iPad)** — si aggiorna da sola: apri l'app con connessione attiva, il service worker usa la rete prima e la cache come riserva, e la nuova cache `vitafacile-v18` sostituisce la precedente. Se compare l'avviso *«Nuova versione di VitaFacile disponibile: ricarica l'app per aggiornare»* ricarica (o chiudi e riapri l'app). Non serve reinstallare e i dati locali restano sul dispositivo. Dopo il primo caricamento online tornano a funzionare anche offline.
+- **APK Android** — non si aggiorna dalla PWA: scarica l'APK dall'artifact o dalla prerelease del nuovo workflow, esporta prima un backup `.vfbackup` e installalo (vedi la nota sulla firma debug sopra).
+- **EXE Windows** — scarica il nuovo `VitaFacile-Setup.exe`/`VitaFacile-Portable.exe` dalla nuova prerelease o dall'artifact e installa/sostituisci la versione precedente; i dati locali restano nella cartella dati dell'app, ma è consigliato esportare un backup prima.
+- **IPA iOS** — l'IPA non firmato va rifirmato e reinstallato con il proprio account Apple; in alternativa usa la PWA, che si aggiorna da sola e conserva i dati.
+
+In ogni caso le modifiche entrano nell'app pubblicata solo dopo il merge su `main` (e il completamento del deploy GitHub Pages / della build della piattaforma).
 
 ## Sezioni
 
@@ -112,7 +127,7 @@ Le voci generate sono **in sola lettura** nelle sezioni di destinazione e riport
 
 ## Test automatici
 
-I test Node coprono cifratura (AES-GCM, AAD, manomissione, DEK/KEK, chiave di recupero), sicurezza (config v3, cambio passphrase senza rekey, recupero, rotazione chiave, legacy, migrazione v2→v3, throttling persistente), archivio (blocco/sblocco, allegati e snapshot cifrati, verifica integrità, rekey, migrazioni schema, backup cifrato/ripristino su dispositivo pulito, rollback import interrotto) e PWA (install/activate/fetch offline, completezza asset, CSP, `postMessage` con origin).
+I test Node coprono cifratura (AES-GCM, AAD, manomissione, DEK/KEK, chiave di recupero), sicurezza (config v3, cambio passphrase senza rekey, recupero, rotazione chiave, legacy, migrazione v2→v3, throttling persistente), archivio (blocco/sblocco, allegati e snapshot cifrati, verifica integrità, rekey, migrazioni schema, backup cifrato/ripristino su dispositivo pulito, rollback import interrotto), PWA (install/activate/fetch offline, completezza asset, CSP, `postMessage` con origin), tour di primo accesso (`test-tour.js`) e layout mobile/safe-area (`test-mobile.js`).
 
 ```bash
 cd vita-facile
@@ -135,7 +150,7 @@ vita-facile/
     util.js, ui.js, charts.js, crypto.js, attachments.js, files.js, seed.js, store.js, security.js, sync.js, calc.js, deadlines.js
     views-base.js, views-dash.js, views-work.js, views-casa.js, views-finanze.js,
     views-salute.js, views-famiglia.js, views-acquisti.js, views-calendario.js
-    ai.js, app.js
+    ai.js, tour.js, app.js
   capacitor.config.json
   android/, ios/, www/     # generati (ignorati da git): npm run android:add / ios:add
 ```
