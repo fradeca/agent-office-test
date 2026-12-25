@@ -1,5 +1,5 @@
 /* VitaFacile — service worker (PWA offline) */
-var CACHE = "vitafacile-v16";
+var CACHE = "vitafacile-v18";
 var ASSETS = [
   "./", "index.html", "styles.css", "manifest.webmanifest",
   "icons/icon-32.png", "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png",
@@ -7,7 +7,7 @@ var ASSETS = [
   "js/util.js", "js/ui.js", "js/charts.js", "js/crypto.js", "js/attachments.js", "js/files.js", "js/seed.js", "js/store.js", "js/security.js", "js/sync.js",
   "js/calc.js", "js/deadlines.js", "js/views-base.js", "js/views-dash.js", "js/views-work.js",
   "js/views-casa.js", "js/views-finanze.js", "js/views-salute.js", "js/views-famiglia.js",
-  "js/views-acquisti.js", "js/views-calendario.js", "js/ai.js", "js/app.js",
+  "js/views-acquisti.js", "js/views-calendario.js", "js/ai.js", "js/tour.js", "js/app.js",
   "garage/index.html", "garage/styles.css", "garage/app.js", "garage/manifest.webmanifest",
   "garage/assets/fiat-bravo-grigia.jpg", "garage/icons/icon-192.png", "garage/icons/icon-512.png"
 ];

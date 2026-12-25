@@ -98,6 +98,7 @@ vm.runInContext(swCode, ctx, { filename: "sw.js" });
   const cachedNames = added.map((c) => c[2]);
   assert(cachedNames.includes("index.html") && cachedNames.includes("js/app.js") && cachedNames.includes("garage/index.html"), "asset principali in cache");
   assert(cachedNames.includes("js/crypto.js") && cachedNames.includes("vendor/pdfjs/pdf.min.js"), "cifratura e PDF.js in cache offline");
+  assert(cachedNames.includes("js/tour.js"), "tour di primo accesso in cache offline");
 
   // 2. Attivazione: rimuove solo le cache vecchie di VitaFacile
   cacheStore.set("vitafacile-v14", new Map());
@@ -118,7 +119,7 @@ vm.runInContext(swCode, ctx, { filename: "sw.js" });
   });
   const navRes = await responded;
   assert((await navRes.text()).includes("nuova"), "navigazione online usa la rete");
-  const navCache = cacheStore.get("vitafacile-v16") || Array.from(cacheStore.values()).find((m) => m.has("index.html"));
+  const navCache = cacheStore.get("vitafacile-v18") || Array.from(cacheStore.values()).find((m) => m.has("index.html"));
   assert(navCache && navCache.has("index.html"), "navigazione online aggiorna la cache");
 
   // 4. Navigazione offline: fallback alla cache e a index.html

@@ -3,7 +3,7 @@
 const { spawnSync } = require("child_process");
 const path = require("path");
 
-const files = ["test-crypto.js", "test-security.js", "test-archive.js", "test-pwa.js"];
+const files = ["test-crypto.js", "test-security.js", "test-archive.js", "test-pwa.js", "test-mobile.js", "test-tour.js"];
 let failed = 0;
 for (const file of files) {
   const full = path.join(__dirname, file);

@@ -90,6 +90,80 @@ function cleanup() {
   const out = { errors: [] };
   const check = (cond, msg) => { if (!cond) out.errors.push(msg); };
 
+  // 0. Tour di primo accesso: appare da solo, si sfoglia, si chiude e non riappare
+  out.tour = await evalJs(`(async function(){
+    function W(ms){ return new Promise(function(r){ setTimeout(r, ms); }); }
+    var t0 = Date.now();
+    while (!document.getElementById('vfTourRoot') && Date.now() - t0 < 5000) await W(100);
+    var root = document.getElementById('vfTourRoot');
+    if (!root) return { shown: false };
+    var firstTitle = (document.getElementById('vfTourTitle')||{}).textContent || '';
+    var firstCount = (document.querySelector('.tour-count')||{}).textContent || '';
+    var dots = document.querySelectorAll('.tour-dot').length;
+    var total = (VF.tour.steps || []).length;
+    var next1 = document.querySelector('#vfTourPop .tour-next');
+    var hasNext = !!next1;
+    if (next1) next1.click();
+    await W(350);
+    var title2 = (document.getElementById('vfTourTitle')||{}).textContent || '';
+    var spot = document.getElementById('vfTourSpot');
+    var spotVisible = !!(spot && spot.offsetWidth > 0 && spot.offsetHeight > 0);
+    var next2 = document.querySelector('#vfTourPop .tour-next');
+    if (next2) next2.click();
+    await W(350);
+    var title3 = (document.getElementById('vfTourTitle')||{}).textContent || '';
+    var navSpot = (function(){
+      var s = document.getElementById('vfTourSpot');
+      var sb = document.getElementById('sidebar');
+      if (!s || !sb) return false;
+      var sr = s.getBoundingClientRect();
+      var br = sb.getBoundingClientRect();
+      return sr.width > 0 && sr.height > 0 && sr.left < br.right + 20 && sr.right > br.left;
+    })();
+    for (var i = 2; i < total - 1; i++) {
+      var nb = document.querySelector('#vfTourPop .tour-next');
+      if (!nb) break;
+      nb.click();
+      await W(160);
+    }
+    var lastTitle = (document.getElementById('vfTourTitle')||{}).textContent || '';
+    var lastBtn = document.querySelector('#vfTourPop .tour-next');
+    if (lastBtn) lastBtn.click();
+    await W(300);
+    return {
+      shown: true, firstTitle: firstTitle, firstCount: firstCount, dots: dots, total: total, hasNext: hasNext,
+      title2: title2, spotVisible: spotVisible, title3: title3, navSpot: navSpot, lastTitle: lastTitle,
+      closed: !document.getElementById('vfTourRoot'), seen: VF.tour.isSeen(),
+      stored: localStorage.getItem('vitaFacile.tour.v1')
+    };
+  })()`, true);
+  check(out.tour && out.tour.shown && /Benvenuto in VitaFacile/.test(out.tour.firstTitle) && /Passo 1 di 8/.test(out.tour.firstCount) && out.tour.dots === out.tour.total && out.tour.total === 8 && out.tour.hasNext && /La tua Dashboard/.test(out.tour.title2) && out.tour.spotVisible && /Tutte le sezioni/.test(out.tour.title3) && out.tour.navSpot && /Inizia a usare VitaFacile/.test(out.tour.lastTitle) && out.tour.closed && out.tour.seen && out.tour.stored === '1', "onboarding tour failed: " + JSON.stringify(out.tour));
+
+  // 0b. Riapertura del tour da Profilo e backup
+  out.tourReplay = await evalJs(`(async function(){
+    function W(ms){ return new Promise(function(r){ setTimeout(r, ms); }); }
+    VF.openProfile();
+    await W(200);
+    var btn = Array.prototype.slice.call(document.querySelectorAll('#modalRoot button')).filter(function(b){ return /Rivedi il tour/.test(b.textContent || ''); })[0];
+    var hasBtn = !!btn;
+    if (btn) btn.click();
+    await W(300);
+    var opened = !!document.getElementById('vfTourRoot');
+    var step = (document.getElementById('vfTourTitle')||{}).textContent || '';
+    var modalClosed = !document.querySelector('#modalRoot .modal');
+    var closeBtn = document.querySelector('#vfTourPop .tour-close');
+    var skipped = !!closeBtn;
+    if (closeBtn) closeBtn.click();
+    await W(150);
+    return { hasBtn: hasBtn, opened: opened, step: step, modalClosed: modalClosed, skipped: skipped, closed: !document.getElementById('vfTourRoot'), seen: VF.tour.isSeen() };
+  })()`, true);
+  check(out.tourReplay && out.tourReplay.hasBtn && out.tourReplay.opened && /Benvenuto in VitaFacile/.test(out.tourReplay.step) && out.tourReplay.modalClosed && out.tourReplay.skipped && out.tourReplay.closed && out.tourReplay.seen, "tour replay from profile failed: " + JSON.stringify(out.tourReplay));
+
+  // 0c. Dopo il completamento non riappare al ricaricamento
+  await navigate();
+  out.tourNoRepeat = await evalJs(`(async function(){ await new Promise(function(r){ setTimeout(r, 900); }); return { root: !!document.getElementById('vfTourRoot'), seen: VF.tour.isSeen(), docs: VF.db() ? VF.db().documents.length : -1 }; })()`, true);
+  check(out.tourNoRepeat && out.tourNoRepeat.root === false && out.tourNoRepeat.seen && out.tourNoRepeat.docs >= 0, "tour auto-repeat failed: " + JSON.stringify(out.tourNoRepeat));
+
   // 1. Avvio iniziale senza protezione
   const boot = await evalJs(`(function(){ return {
     lock: !!document.getElementById('vfLockScreen'),

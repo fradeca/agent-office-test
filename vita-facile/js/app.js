@@ -266,6 +266,8 @@
       '<div class="storage-box" id="profileInstall"></div>' +
       '<div class="section-label">Notifiche</div>' +
       '<div class="settings-row"><div><strong>Promemoria browser</strong><span class="small mut">Scadenze entro ' + U.esc(notif.daysBefore || 15) + " giorni</span></div><button type=\"button\" class=\"btn " + (notif.enabled ? "btn-ghost" : "btn-primary") + "\" onclick=\"VF.enableNotifications()\">" + UI.ico("bell") + " " + (notif.enabled ? "Attive" : "Attiva") + "</button></div>" +
+      '<div class="section-label">Guida</div>' +
+      '<div class="settings-row"><div><strong>Tour dell\'app</strong><span class="small mut">Rivedi i passaggi principali: dashboard, sezioni, buste paga, documenti, AI, sicurezza e backup.</span></div><button type="button" class="btn btn-ghost" onclick="VF.closeModal();VF.tour.replay()">' + UI.ico("spark") + ' Rivedi il tour</button></div>' +
       '<div class="section-label">Assistente AI</div>' +
       '<div class="settings-row"><div><strong>' + (ai.consentConfirmed ? "Accesso ai dati autorizzato" : "Autorizzazioni da confermare") + '</strong><span class="small mut">Motore: ' + U.esc(ai.provider === "local" ? "locale (nessun dato esce dal dispositivo)" : ai.provider === "ollama" ? "Ollama locale" : "provider esterno · dati inviati a " + (ai.endpoint || "endpoint configurato")) + "</span></div><button type=\"button\" class=\"btn btn-ghost\" onclick=\"VF.closeModal();VF.views.go('assistente')\">Gestisci</button></div>" +
       (ai.provider !== "local" ? '<div class="storage-box warn"><div class="storage-row"><strong>Provider AI esterno attivo</strong><span class="pill pill-warn">Dati in uscita</span></div><div class="small mut">Quando invii una domanda, il contesto delle sezioni autorizzate viene inviato a <strong>' + U.esc(ai.endpoint || (ai.provider === "ollama" ? "Ollama" : "API esterna")) + '</strong>. Usa solo servizi di cui ti fidi o torna al motore locale.</div></div>' : "") +
@@ -561,6 +563,7 @@
       requestGarage();
       dailyNotify();
       warnStorageIfLow();
+      try { if (VF.tour && VF.tour.autoStart) VF.tour.autoStart(); } catch (e) {}
       try { if (VF.attachments && VF.attachments.requestPersistent) VF.attachments.requestPersistent(); } catch (e) {}
     };
     var p = VF.store.boot ? VF.store.boot() : Promise.resolve(VF.store.load());
