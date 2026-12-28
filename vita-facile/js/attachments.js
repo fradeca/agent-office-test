@@ -585,6 +585,80 @@
     return res;
   }
 
+  /* ---------- esportazione/importazione per la sync cloud cifrata ---------- */
+  function metaOfRecord(rec) {
+    if (!rec || typeof rec.id !== "string") return null;
+    var len = rec.ct ? (rec.ct.byteLength != null ? rec.ct.byteLength : rec.ct.length || 0) : 0;
+    var sig = rec.enc
+      ? "e:" + String(rec.iv || "") + ":" + len + ":" + String(rec.fileName || "") + ":" + String(rec.fileType || "")
+      : "p:" + (rec.blob && rec.blob.size || rec.size || 0) + ":" + String(rec.fileName || "") + ":" + String(rec.fileType || "");
+    return {
+      id: rec.id, fileName: rec.fileName || "allegato", fileType: rec.fileType || "application/octet-stream",
+      size: rec.size || (rec.blob && rec.blob.size) || len, createdAt: rec.createdAt || "",
+      enc: !!rec.enc, iv: rec.iv || "", ctLen: len, syncSig: sig
+    };
+  }
+  async function listMeta() {
+    if (!persistent()) return [];
+    await init();
+    var recs = await withStore("readonly", function (st) {
+      var o = {}; var r = st.getAll();
+      r.onsuccess = function () { o.result = r.result || []; };
+      return o;
+    }).catch(function () { return []; });
+    return (recs || []).map(metaOfRecord).filter(Boolean);
+  }
+  async function exportPlain(id) {
+    if (!id || !persistent()) return null;
+    await init();
+    var rec = await withStore("readonly", function (st) {
+      var o = {}; var r = st.get(id); r.onsuccess = function () { o.result = r.result || null; };
+      return o;
+    });
+    if (!rec) return null;
+    var bytes;
+    if (rec.enc) {
+      if (!key) throw new Error("Archivio bloccato.");
+      bytes = await VF.crypto.decryptBytes(key, rec.iv, VF.crypto.b64(rec.ct), AAD);
+    } else if (rec.blob) {
+      bytes = await blobBytes(rec.blob);
+    } else {
+      throw new Error("Contenuto allegato mancante.");
+    }
+    return {
+      id: rec.id, fileName: rec.fileName || "allegato", fileType: rec.fileType || "application/octet-stream",
+      size: rec.size || bytes.length, createdAt: rec.createdAt || new Date().toISOString(), bytes: bytes
+    };
+  }
+  async function importPlain(item) {
+    if (!item || typeof item.id !== "string" || !item.id) throw new Error("Allegato da importare non valido.");
+    await init();
+    if (!persistent()) throw new Error("Archivio allegati non disponibile su questo dispositivo.");
+    var bytes = item.bytes instanceof Uint8Array ? item.bytes : new Uint8Array(item.bytes || []);
+    var base = {
+      id: item.id, fileName: item.fileName || "allegato", fileType: item.fileType || "application/octet-stream",
+      size: item.size || bytes.length, createdAt: item.createdAt || new Date().toISOString()
+    };
+    if (key) {
+      var enc = await VF.crypto.encryptBytes(key, bytes, AAD);
+      base.enc = 1; base.iv = enc.iv; base.ct = VF.crypto.unb64(enc.ct);
+    } else {
+      base.blob = new Blob([bytes], { type: base.fileType });
+    }
+    await rawPut(base);
+    known[base.id] = true;
+    delete loading[base.id];
+    mem[base.id] = { fileName: base.fileName, fileType: base.fileType, size: base.size };
+    return metaOfRecord(base);
+  }
+  async function removeRecord(id) {
+    if (!id || !persistent()) return false;
+    await init();
+    await withStore("readwrite", function (st) { st.delete(id); return {}; }).catch(function () {});
+    delete known[id]; delete mem[id]; delete loading[id]; delete pending[id];
+    return true;
+  }
+
   function forget() {
     mem = {}; loading = {}; dataUrlToId = new Map();
   }
@@ -713,6 +787,7 @@
     remember: remember, lookupDataUrl: lookupDataUrl, adopt: adopt,
     hydrateTree: hydrateTree, ensureTreeStored: ensureTreeStored, slimTree: slimTree,
     collectIds: collectIds, prune: prune, clearAll: clearAll,
+    listMeta: listMeta, exportPlain: exportPlain, importPlain: importPlain, removeRecord: removeRecord,
     stats: stats, verifyAll: verifyAll, requestPersistent: requestPersistent,
     dataUrlToBlob: dataUrlToBlob, dataUrlSize: dataUrlSize, blobToDataUrl: blobToDataUrl,
     compressImageFile: compressImageFile, loadImage: loadImage, readAsDataURL: blobToDataUrl

@@ -11,7 +11,7 @@
     {
       id: "welcome", icon: "spark", kicker: "Benvenuto", centered: true,
       title: "Benvenuto in VitaFacile",
-      text: "La tua vita quotidiana in un'unica app: documenti, scadenze, finanze, casa, salute, famiglia, acquisti e garage. I dati sono salvati solo su questo dispositivo.",
+      text: "La tua vita quotidiana in un'unica app: documenti, scadenze, finanze, casa, salute, famiglia, acquisti e garage. I dati sono cifrati sul dispositivo; la sync cloud è opzionale e sempre cifrata end-to-end.",
       bullets: ["Nessun account obbligatorio per iniziare", "Funziona anche offline come app installabile", "Puoi rivedere questo tour quando vuoi"]
     },
     {
