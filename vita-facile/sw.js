@@ -1,10 +1,10 @@
 /* VitaFacile — service worker (PWA offline) */
-var CACHE = "vitafacile-v18";
+var CACHE = "vitafacile-v19";
 var ASSETS = [
   "./", "index.html", "styles.css", "manifest.webmanifest",
   "icons/icon-32.png", "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png",
   "vendor/pdfjs/pdf.min.js", "vendor/pdfjs/pdf.worker.min.js",
-  "js/util.js", "js/ui.js", "js/charts.js", "js/crypto.js", "js/attachments.js", "js/files.js", "js/seed.js", "js/store.js", "js/security.js", "js/sync.js",
+  "js/util.js", "js/ui.js", "js/charts.js", "js/crypto.js", "js/attachments.js", "js/files.js", "js/seed.js", "js/store.js", "js/security.js", "js/cloud-config.js", "js/cloud-sync.js", "js/sync.js",
   "js/calc.js", "js/deadlines.js", "js/views-base.js", "js/views-dash.js", "js/views-work.js",
   "js/views-casa.js", "js/views-finanze.js", "js/views-salute.js", "js/views-famiglia.js",
   "js/views-acquisti.js", "js/views-calendario.js", "js/ai.js", "js/tour.js", "js/app.js",

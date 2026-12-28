@@ -209,6 +209,7 @@
       updatedAt: payload.savedAt, iv: env.iv, ct: env.ct
     };
     localStorage.setItem(LS_ENC, JSON.stringify(out));
+    try { if (VF.cloudSync && typeof VF.cloudSync.onLocalSave === "function") VF.cloudSync.onLocalSave(); } catch (e) {}
   }
   function queueEncryptedSave(silent) {
     if (!archiveKey || transition) return;
@@ -924,6 +925,19 @@
   }
   function setGarageCache(data) { if (data) VF.garageCache = data; }
 
+  /* ---------- snapshot per la sync cloud cifrata (solo dati locali correnti) ---------- */
+  function cloudSnapshot() {
+    var data = JSON.parse(JSON.stringify(slimDB() || {}));
+    var g = readGarageRaw();
+    var garage = g ? JSON.parse(JSON.stringify(slimGarage(g))) : null;
+    var env = readArchiveEnvelope();
+    return { data: data, garage: garage, savedAt: (env && env.updatedAt) || new Date().toISOString() };
+  }
+  function cloudSavedAt() {
+    var env = readArchiveEnvelope();
+    return env && env.updatedAt ? env.updatedAt : "";
+  }
+
   VF.store = {
     LS_KEY: LS_KEY, LS_ENC: LS_ENC, GARAGE_KEY: GARAGE_KEY, SCHEMA_VERSION: SCHEMA_VERSION,
     load: load, boot: boot, save: save, flush: flush, get: function () { return DB; },
@@ -937,7 +951,8 @@
     importBackup: importBackup, resetDemo: resetDemo, clearAll: clearAll,
     readBackupFile: readBackupFile, isEncryptedBackup: isEncryptedBackup, decryptBackup: decryptBackup,
     inspectPayload: inspectPayload, applyPayload: applyPayload,
-    readGarage: readGarageRaw, setGarageCache: setGarageCache
+    readGarage: readGarageRaw, setGarageCache: setGarageCache,
+    cloudSnapshot: cloudSnapshot, cloudSavedAt: cloudSavedAt
   };
   VF.db = function () { return DB; };
   VF.save = save;

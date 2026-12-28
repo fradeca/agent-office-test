@@ -70,7 +70,7 @@ assert(/autoStart/.test(tour) && /function autoStart/.test(tour), "autoStart def
 assert(/readSeen\(\)/.test(tour), "autoStart rispetta lo stato gia visto");
 
 // 7. PWA: asset in cache e nuova versione cache
-assert(/CACHE = "vitafacile-v18"/.test(sw), "cache service worker aggiornata a v18");
+assert(/CACHE = "vitafacile-v19"/.test(sw), "cache service worker aggiornata a v19");
 assert(/"js\/tour\.js"/.test(sw), "tour.js incluso negli ASSETS del service worker");
 
 // 8. Documentazione

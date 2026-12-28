@@ -72,6 +72,26 @@
     try { VF.crypto.setSessionKey(key || null); } catch (e) {}
     try { if (VF.store && VF.store.setArchiveKey) VF.store.setArchiveKey(key || null); } catch (e) {}
   }
+  /* Materiale di sessione per la sync cloud cifrata: la chiave DEK grezza e la
+     passphrase restano solo in memoria finché l'app è sbloccata. La sync deriva
+     da qui la chiave di cifratura cloud e l'envelope di ripristino. */
+  function rememberCloudMaterial(dekRaw, pin) {
+    if (!dekRaw) return;
+    try { if (VF.cloudSync && VF.cloudSync.setMaterial) VF.cloudSync.setMaterial(dekRaw, pin); } catch (e) {}
+  }
+  function notifyCloudPassphrase(dekRaw, pin) {
+    if (!dekRaw) return;
+    try { if (VF.cloudSync && VF.cloudSync.onPassphraseChanged) VF.cloudSync.onPassphraseChanged(dekRaw, pin); } catch (e) {}
+  }
+  function clearCloudMaterial() {
+    try { if (VF.cloudSync && VF.cloudSync.clearMaterial) VF.cloudSync.clearMaterial(); } catch (e) {}
+  }
+  function onCloudArchiveDisabled() {
+    try { if (VF.cloudSync && VF.cloudSync.onArchiveDisabled) VF.cloudSync.onArchiveDisabled(); } catch (e) {}
+  }
+  function onCloudReset() {
+    try { if (VF.cloudSync && VF.cloudSync.resetLocal) VF.cloudSync.resetLocal(); } catch (e) {}
+  }
   function checkPinFormat(pin) {
     if (typeof pin !== "string" || pin.length < MIN_LEN) throw new Error("Usa almeno " + MIN_LEN + " caratteri: meglio una passphrase (es. una frase) o un PIN di almeno 8 cifre.");
     if (pin.length > 64) throw new Error("La passphrase è troppo lunga (massimo 64 caratteri).");
@@ -223,6 +243,7 @@
     showLock();
     var done = function () {
       try { VF.crypto.clearSessionKey(); } catch (e) {}
+      clearCloudMaterial();
       try { if (VF.store && VF.store.forget) VF.store.forget(); } catch (e) {}
       /* Svuota i contenuti sensibili rimasti nel DOM e nell'iframe Garage. */
       try { var c = document.getElementById("content"); if (c) c.innerHTML = ""; } catch (e) {}
@@ -274,6 +295,7 @@
       if (res.ok) {
         clearThrottle();
         applyKey(res.key);
+        if (res.dekRaw) rememberCloudMaterial(res.dekRaw, pin);
         finishUnlock();
       } else {
         registerFailure();
@@ -387,6 +409,7 @@
       throw new Error("Impossibile cifrare l'archivio: " + (e && e.message ? e.message : "errore sconosciuto"));
     }
     applyKey(made.key);
+    rememberCloudMaterial(made.dekRaw, pin);
     state.locked = false;
     state.lastActivity = Date.now();
     return { recoveryKey: made.recoveryKey };
@@ -404,6 +427,8 @@
         var made = await buildConfigV3(newPin, autoLock, res.dekRaw, { recovery: cfg.recovery });
         writeCfg(made.cfg, true);
         applyKey(made.key);
+        rememberCloudMaterial(made.dekRaw, newPin);
+        notifyCloudPassphrase(made.dekRaw, newPin);
         state.lastActivity = Date.now();
         return { recoveryKey: null };
       }
@@ -422,6 +447,8 @@
         throw e;
       }
       applyKey(made2.key);
+      rememberCloudMaterial(made2.dekRaw, newPin);
+      notifyCloudPassphrase(made2.dekRaw, newPin);
       state.lastActivity = Date.now();
       return { recoveryKey: made2.recoveryKey };
     }
@@ -453,6 +480,7 @@
       throw new Error("Impossibile cifrare l'archivio: " + (e && e.message ? e.message : "errore sconosciuto"));
     }
     applyKey(made.key);
+    rememberCloudMaterial(made.dekRaw, newPin);
     state.lastActivity = Date.now();
     return { recoveryKey: made.recoveryKey };
   }
@@ -467,6 +495,8 @@
     }
     writeCfg(null, true);
     clearThrottle();
+    clearCloudMaterial();
+    onCloudArchiveDisabled();
     applyKey(null);
     state.locked = false;
     hideLock();
@@ -489,9 +519,31 @@
     var made = await buildConfigV3(newPin, autoLock, dekRaw, { recovery: cfg.recovery });
     writeCfg(made.cfg, true);
     applyKey(made.key);
+    rememberCloudMaterial(dekRaw, newPin);
+    notifyCloudPassphrase(dekRaw, newPin);
     state.locked = false;
     state.lastActivity = Date.now();
     return { recoveryKey: null };
+  }
+  /* Ripristino su un dispositivo pulito da un archivio cloud cifrato: usa la
+     stessa DEK (così le chiavi cloud restano valide) protetta dalla passphrase. */
+  async function setupRecoveredVault(dekRaw, pin, autoLock) {
+    if (isEnabled()) throw new Error("Su questo dispositivo è già attivo un archivio locale: esporta un backup o svuota i dati prima di recuperare dal cloud.");
+    if (!dekRaw || dekRaw.length !== 32) throw new Error("Chiave archivio cloud non valida.");
+    checkPinFormat(pin);
+    var made = await buildConfigV3(pin, autoLock, dekRaw, {});
+    try {
+      writeCfg(made.cfg, true);
+    } catch (e) {
+      applyKey(null);
+      throw e;
+    }
+    applyKey(made.key);
+    rememberCloudMaterial(dekRaw, pin);
+    state.locked = false;
+    state.lastActivity = Date.now();
+    hideLock();
+    return { recoveryKey: made.recoveryKey, key: made.key };
   }
   async function regenerateRecovery(currentPin) {
     var res = await authenticate(currentPin);
@@ -507,6 +559,8 @@
     clearThrottle();
     state.locked = false;
     state.onUnlock = null;
+    clearCloudMaterial();
+    onCloudReset();
     applyKey(null);
     hideLock();
   }
@@ -618,7 +672,7 @@
       title: "Rimuovi cifratura e PIN", sub: "Inserisci la passphrase attuale per confermare", wide: false, submitLabel: "Rimuovi protezione",
       fields: [
         { name: "currentPin", label: "PIN o passphrase attuale", type: "password", value: "", full: true, required: true },
-        { type: "html", html: '<p class="ai-disclaimer">' + UI.ico("alert") + (archiveEnabled() ? " L'archivio tornerà in chiaro sul dispositivo e l'app sarà accessibile a chiunque lo usi. Ti consigliamo di esportare prima un backup cifrato." : " Senza PIN l'app sarà accessibile a chiunque usi questo dispositivo.") + "</p>" }
+        { type: "html", html: '<p class="ai-disclaimer">' + UI.ico("alert") + (archiveEnabled() ? " L'archivio tornerà in chiaro sul dispositivo e l'app sarà accessibile a chiunque lo usi. La sync cloud verrà scollegata su questo dispositivo (la copia cifrata su Supabase non viene cancellata). Ti consigliamo di esportare prima un backup cifrato." : " Senza PIN l'app sarà accessibile a chiunque usi questo dispositivo.") + "</p>" }
       ],
       onSubmit: async function (data) {
         await disable(data.currentPin);
@@ -635,6 +689,7 @@
     lock: lock, lockNow: lockNow, submitUnlock: submitUnlock, submitRecovery: submitRecovery,
     showRecoveryUnlock: showRecoveryUnlock, showPinUnlock: showPinUnlock,
     enable: enable, changePin: changePin, upgradeArchive: upgradeArchive, disable: disable, reset: reset,
+    setupRecoveredVault: setupRecoveredVault,
     recoverWithKey: recoverWithKey, regenerateRecovery: regenerateRecovery,
     copyRecovery: copyRecovery, showRecoveryKey: showRecoveryKey,
     openSetPin: openSetPin, openChangePin: openChangePin, openDisablePin: openDisablePin,
