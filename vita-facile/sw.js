@@ -1,5 +1,5 @@
 /* VitaFacile — service worker (PWA offline) */
-var CACHE = "vitafacile-v19";
+var CACHE = "vitafacile-v20";
 var ASSETS = [
   "./", "index.html", "styles.css", "manifest.webmanifest",
   "icons/icon-32.png", "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png",

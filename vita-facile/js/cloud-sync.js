@@ -35,6 +35,7 @@
   var overrideSession = null;
   var refreshInFlight = null;
   var netBound = false;
+  var pollTimer = null;
 
   function defaultState() {
     return { v: 1, session: null, autoSync: true, base: {}, lastSyncAt: "", lastError: "", lastConflict: "", envelopeDirty: false, envelopeAt: "" };
@@ -136,9 +137,31 @@
   function conflictError() { var e = new Error("CONFLICT"); e.code = "CONFLICT"; return e; }
   function lockedError() { var e = new Error("Archivio bloccato: sync interrotta."); e.code = "LOCKED"; return e; }
   function vaultMismatchError() {
-    var e = new Error("Questo account contiene già un archivio cloud protetto da una chiave diversa. Non è stato sovrascritto: per recuperarlo usa «Recupera su nuovo dispositivo» da un dispositivo pulito, oppure accedi con l'archivio che ha creato la copia cloud.");
+    var e = new Error("Questo account contiene già un archivio cloud protetto da una chiave diversa. Non è stato sovrascritto: per recuperarlo usa l'accesso da un dispositivo pulito, oppure usa l'archivio che ha creato la copia cloud.");
     e.code = "VAULT_MISMATCH";
     return e;
+  }
+  function localDataError() {
+    var e = new Error("Su questo dispositivo sono già presenti dati o un archivio locale. Accedendo con questo account verranno sostituiti dai dati salvati nel tuo account. Conferma per continuare.");
+    e.code = "LOCAL_DATA_EXISTS";
+    return e;
+  }
+  function storeAvailable() {
+    return !(VF.store && typeof VF.store.get === "function" && !VF.store.get());
+  }
+  function hasPlainLocalData() {
+    try {
+      if (localStorage.getItem("vitaFacile.v1") !== null) return true;
+      if (localStorage.getItem("vitaFacile.archive.v1") !== null) return true;
+    } catch (e) {}
+    return false;
+  }
+  function appUrl() {
+    try {
+      if (typeof location === "undefined" || !/^https?:$/.test(location.protocol)) return "";
+      var p = String(location.pathname || "/").replace(/index\.html$/i, "");
+      return location.origin + p;
+    } catch (e) { return ""; }
   }
   function checkMaterial(gen) {
     if (!material || gen !== materialGen || !material.contentKey) throw lockedError();
@@ -291,7 +314,7 @@
   function markReady() {
     ready = true;
     var force = !!state.envelopeDirty || pendingEnvelope;
-    if (state.session && material) {
+    if (state.session && material && storeAvailable()) {
       if (force) scheduleSync(80, true);
       else if (state.autoSync) scheduleSync(350);
     }
@@ -478,8 +501,10 @@
     password = String(password || "");
     if (!validateEmail(email)) throw new Error("Inserisci un indirizzo email valido.");
     if (password.length < 8) throw new Error("La password dell'account deve avere almeno 8 caratteri.");
+    var redirect = appUrl();
+    var signupPath = "/auth/v1/signup" + (redirect ? "?redirect_to=" + q(redirect) : "");
     var data;
-    try { data = await authRequest("/auth/v1/signup", "POST", { email: email, password: password }); }
+    try { data = await authRequest(signupPath, "POST", { email: email, password: password }); }
     catch (e) { throw friendlyAuthError(e); }
     var sess = sessionFrom(data, email);
     if (!sess) {
@@ -536,6 +561,260 @@
     persist();
     notify();
     if (s && !opts.localOnly) await logoutRemote(s);
+  }
+
+  /* ---------- account unificato: registrazione/accesso con archivio cifrato ---------- */
+  function securityInfo() {
+    try {
+      if (VF.security && typeof VF.security.info === "function") return VF.security.info();
+    } catch (e) {}
+    var on = !!(VF.security && typeof VF.security.isEnabled === "function" && VF.security.isEnabled());
+    return { enabled: on, archive: on };
+  }
+  async function ensureStoreForEncryption() {
+    if (!VF.store || typeof VF.store.boot !== "function" || typeof VF.store.get !== "function") return;
+    if (VF.store.get()) return;
+    await VF.store.boot();
+  }
+  function clearAuthHash() {
+    try {
+      if (typeof history !== "undefined" && history.replaceState) history.replaceState(null, "", location.pathname + location.search);
+      else if (typeof location !== "undefined") location.hash = "";
+    } catch (e) { try { if (typeof location !== "undefined") location.hash = ""; } catch (e2) {} }
+  }
+  async function activateLocalAccount(sess, dekRaw, passphrase, forceEnvelope) {
+    overrideSession = null;
+    if (forceEnvelope) {
+      state.envelopeDirty = true;
+      pendingEnvelope = true;
+    }
+    if (!material || !material.dekRaw || !sameBytes(material.dekRaw, dekRaw)) {
+      setMaterial(dekRaw, passphrase);
+    } else {
+      material.pin = String(passphrase);
+    }
+    state.autoSync = true;
+    setSession(sess);
+    state.lastError = "";
+    state.lastConflict = "";
+    persist();
+    markReady();
+    var syncErr = null;
+    if (storeAvailable()) {
+      try { await syncNow(); }
+      catch (e) { syncErr = e && e.message ? e.message : "Sync non riuscita."; }
+    }
+    return syncErr;
+  }
+  async function accountSignUp(params) {
+    params = params || {};
+    loadState();
+    requireConfig();
+    var email = String(params.email || "").trim();
+    var password = String(params.password || "");
+    var passphrase = String(params.passphrase || "");
+    var autoLock = Number(params.autoLock) || 5;
+    var minLen = VF.security && VF.security.MIN_LEN ? VF.security.MIN_LEN : 8;
+    if (!validateEmail(email)) throw new Error("Inserisci un indirizzo email valido.");
+    if (password.length < 8) throw new Error("La password dell'account deve avere almeno 8 caratteri.");
+    var sec = securityInfo();
+    if (sec.enabled && !sec.archive) throw new Error("Hai un PIN locale senza cifratura dell'archivio: aggiorna prima la protezione dal Profilo.");
+    var needPass = !sec.archive;
+    var checkedLocal = null;
+    if (sec.archive) {
+      if (passphrase.length < minLen) throw new Error("Inserisci la passphrase dell'archivio (minimo " + minLen + " caratteri).");
+      checkedLocal = await VF.security.verifyPassphrase(passphrase);
+      if (!checkedLocal.ok || !checkedLocal.dekRaw) throw new Error("La passphrase non corrisponde all'archivio locale di questo dispositivo.");
+    } else if (passphrase.length < minLen) {
+      throw new Error("Scegli una passphrase per cifrare l'archivio (minimo " + minLen + " caratteri).");
+    }
+    var res = await signUp(email, password);
+    var recoveryKey = null;
+    if (needPass) {
+      var made;
+      try {
+        await ensureStoreForEncryption();
+        made = await VF.security.enable(passphrase, passphrase, autoLock);
+      } catch (e) {
+        if (res && res.signedIn) { try { await signOut({ localOnly: true }); } catch (e2) {} }
+        throw e;
+      }
+      recoveryKey = made && made.recoveryKey ? made.recoveryKey : null;
+    } else {
+      if (!checkedLocal || !checkedLocal.dekRaw) throw new Error("Passphrase dell'archivio non verificata.");
+      if (!material || !material.dekRaw || !sameBytes(material.dekRaw, checkedLocal.dekRaw)) setMaterial(checkedLocal.dekRaw, passphrase);
+    }
+    var out = Object.assign({}, res, { recoveryKey: recoveryKey });
+    if (res && res.signedIn) {
+      state.autoSync = true;
+      persist();
+      markReady();
+      if (storeAvailable()) {
+        try { await syncNow(); }
+        catch (e) { out.syncError = e && e.message ? e.message : "Sync non riuscita."; }
+      }
+    }
+    return out;
+  }
+  async function accountLogin(params) {
+    params = params || {};
+    loadState();
+    requireConfig();
+    var email = String(params.email || "").trim();
+    var password = String(params.password || "");
+    var passphrase = String(params.passphrase || "");
+    var autoLock = Number(params.autoLock) || 5;
+    var replaceLocal = !!params.replaceLocal;
+    var minLen = VF.security && VF.security.MIN_LEN ? VF.security.MIN_LEN : 8;
+    if (!validateEmail(email)) throw new Error("Inserisci un indirizzo email valido.");
+    if (!password) throw new Error("Inserisci la password dell'account.");
+    if (passphrase.length < minLen) throw new Error("Inserisci la passphrase dell'archivio (minimo " + minLen + " caratteri).");
+    var data;
+    try { data = await authRequest("/auth/v1/token?grant_type=password", "POST", { email: email, password: password }); }
+    catch (e) { throw friendlyAuthError(e); }
+    var sess = sessionFrom(data, email);
+    if (!sess || !sess.user.id) throw new Error("Accesso non riuscito.");
+    var uid = sess.user.id;
+    overrideSession = sess;
+    try {
+      var vault = await fetchVault(uid);
+      var sec = securityInfo();
+      if (vault && vault.envelope) {
+        validateEnvelope(vault.envelope);
+        var dekRaw = null, unwrapErr = null;
+        try { dekRaw = await unwrapEnvelope(vault.envelope, passphrase); }
+        catch (e) { unwrapErr = e; }
+        var localCheck = null;
+        if (sec.archive && VF.security && typeof VF.security.verifyPassphrase === "function") {
+          localCheck = await VF.security.verifyPassphrase(passphrase);
+        }
+        var sameLocal = false;
+        var forceEnvelope = false;
+        if (dekRaw) {
+          if (localCheck && localCheck.ok && localCheck.dekRaw && sameBytes(localCheck.dekRaw, dekRaw)) sameLocal = true;
+        } else {
+          /* L'archivio locale potrebbe essere stato riprotetto con una nuova passphrase
+             mentre l'envelope cloud usa ancora quella precedente: stessa DEK => riavvolgi. */
+          if (localCheck && localCheck.ok && localCheck.dekRaw && localCheck.dekRaw.length === 32) {
+            var localKid = await keyIdFor(localCheck.dekRaw);
+            if (vault.envelope.keyId && vault.envelope.keyId === localKid) {
+              dekRaw = localCheck.dekRaw;
+              sameLocal = true;
+              forceEnvelope = true;
+            }
+          }
+          if (!sameLocal) throw unwrapErr || new Error("Passphrase dell'archivio errata.");
+        }
+        if (sameLocal) {
+          var sameErr = await activateLocalAccount(sess, dekRaw, passphrase, forceEnvelope);
+          var sameOut = { ok: true, signedIn: true, restored: false, uploaded: false, rewrapped: forceEnvelope, user: sess.user };
+          if (sameErr) sameOut.syncError = sameErr;
+          return sameOut;
+        }
+        if (sec.enabled && !sec.archive) throw new Error("Hai un PIN locale senza cifratura dell'archivio: aggiorna prima la protezione dal Profilo.");
+        var hasLocal = !!sec.archive || hasPlainLocalData();
+        if (hasLocal && !replaceLocal) throw localDataError();
+        return await restoreFromCloud(sess, uid, vault, dekRaw, passphrase, autoLock, { replaceLocal: true });
+      }
+      if (sec.enabled && !sec.archive) throw new Error("Hai un PIN locale senza cifratura dell'archivio: aggiorna prima la protezione dal Profilo.");
+      if (sec.archive) {
+        var loc = await VF.security.verifyPassphrase(passphrase);
+        if (!loc.ok || !loc.dekRaw) throw new Error("La passphrase non corrisponde all'archivio locale di questo dispositivo.");
+        overrideSession = null;
+        if (!material || !material.dekRaw || !sameBytes(material.dekRaw, loc.dekRaw)) setMaterial(loc.dekRaw, passphrase);
+        state.autoSync = true;
+        state.base = {};
+        state.lastSyncAt = "";
+        state.lastConflict = "";
+        state.lastError = "";
+        state.envelopeDirty = false;
+        pendingEnvelope = false;
+        state.envelopeAt = "";
+        vaultReady = null;
+        setSession(sess);
+        markReady();
+        var upErr = null;
+        if (storeAvailable()) {
+          try { await syncNow(); }
+          catch (e) { upErr = e && e.message ? e.message : "Sync non riuscita."; }
+        }
+        var upOut = { ok: true, signedIn: true, restored: false, uploaded: true, user: sess.user };
+        if (upErr) upOut.syncError = upErr;
+        return upOut;
+      }
+      if (hasPlainLocalData()) {
+        await ensureStoreForEncryption();
+        var madeUp = await VF.security.enable(passphrase, passphrase, autoLock);
+        overrideSession = null;
+        state.autoSync = true;
+        state.base = {};
+        state.lastSyncAt = "";
+        state.lastConflict = "";
+        state.lastError = "";
+        state.envelopeDirty = false;
+        pendingEnvelope = false;
+        state.envelopeAt = "";
+        vaultReady = null;
+        setSession(sess);
+        markReady();
+        var upPlainErr = null;
+        if (storeAvailable()) {
+          try { await syncNow(); }
+          catch (e) { upPlainErr = e && e.message ? e.message : "Sync non riuscita."; }
+        }
+        var plainOut = { ok: true, signedIn: true, restored: false, uploaded: true, recoveryKey: madeUp && madeUp.recoveryKey ? madeUp.recoveryKey : null, user: sess.user };
+        if (upPlainErr) plainOut.syncError = upPlainErr;
+        return plainOut;
+      }
+      throw new Error("Nessun archivio nel tuo account. Se hai creato l'account su un altro dispositivo, accedi prima lì e sincronizza i dati; poi riprova su questo dispositivo.");
+    } catch (e) {
+      overrideSession = null;
+      throw e;
+    }
+  }
+  function consumeAuthRedirect() {
+    try {
+      loadState();
+      if (typeof location === "undefined" || !location.hash) return null;
+      var raw = String(location.hash || "").replace(/^#/, "");
+      if (!raw) return null;
+      var params = {};
+      raw.split("&").forEach(function (part) {
+        var i = part.indexOf("=");
+        if (i < 0) return;
+        var k = decodeURIComponent(part.slice(0, i).replace(/\+/g, " "));
+        var v = decodeURIComponent(part.slice(i + 1).replace(/\+/g, " "));
+        params[k] = v;
+      });
+      var at = params.access_token;
+      if (!at) {
+        var errText = params.error_description || params.error || "";
+        if (errText) { clearAuthHash(); return { ok: false, error: String(errText) }; }
+        return null;
+      }
+      var payload = decodeJwtPayload(at) || {};
+      if (!payload.sub) return null;
+      var sess = {
+        access_token: String(at),
+        refresh_token: String(params.refresh_token || ""),
+        expires_at: Math.floor(Date.now() / 1000) + (Number(params.expires_in) || 3600),
+        user: { id: String(payload.sub), email: String(payload.email || "") }
+      };
+      state.session = sess;
+      state.base = {};
+      state.lastSyncAt = "";
+      state.lastError = "";
+      state.lastConflict = "";
+      state.envelopeAt = "";
+      vaultReady = null;
+      persist();
+      notify();
+      clearAuthHash();
+      if (ready && material && storeAvailable() && state.autoSync) scheduleSync(150);
+      var snap = snapshot();
+      snap.ok = true;
+      return snap;
+    } catch (e) { return null; }
   }
 
   /* ---------- envelope remoto (vf_vaults) ---------- */
@@ -936,11 +1215,13 @@
     loadState();
     if (!ready || !material) return;
     if (!state.session) return;
+    if (!storeAvailable()) return;
     if (!state.autoSync && !force) return;
     clearSyncTimer();
     syncTimer = setTimeout(function () {
       syncTimer = null;
       if (!ready || !material || !state.session) return;
+      if (!storeAvailable()) return;
       if (!state.autoSync && !force) return;
       syncNow({}).catch(function () {});
     }, Math.max(0, delay == null ? SYNC_DEBOUNCE : delay));
@@ -953,6 +1234,7 @@
     }
     if (!state.session) return Promise.reject(new Error("Accedi o registrati per attivare la sync cloud."));
     if (!material) return Promise.reject(new Error("Sblocca l'archivio con la passphrase per usare la sync cloud cifrata."));
+    if (!storeAvailable()) return Promise.reject(new Error("Archivio locale non ancora pronto: riprova tra un istante."));
     if (activeSync) {
       pendingSync = true;
       pendingOpts = Object.assign({}, pendingOpts || {}, opts);
@@ -998,34 +1280,14 @@
     scheduleSync(SYNC_DEBOUNCE);
   }
 
-  /* ---------- ripristino su un dispositivo pulito ---------- */
-  async function restoreVault(params) {
-    params = params || {};
-    loadState();
-    requireConfig();
-    var email = String(params.email || "").trim();
-    var password = String(params.password || "");
-    var passphrase = String(params.passphrase || "");
-    var autoLock = Number(params.autoLock) || 5;
-    if (!validateEmail(email)) throw new Error("Inserisci un indirizzo email valido.");
-    if (!password) throw new Error("Inserisci la password dell'account.");
-    var minLen = VF.security && VF.security.MIN_LEN ? VF.security.MIN_LEN : 8;
-    if (passphrase.length < minLen) throw new Error("Inserisci la passphrase dell'archivio (minimo " + minLen + " caratteri).");
-    if (VF.security && typeof VF.security.isEnabled === "function" && VF.security.isEnabled()) {
-      throw new Error("Su questo dispositivo è già attivo un archivio locale. Per recuperare dal cloud usa un dispositivo pulito o svuota prima i dati locali.");
-    }
-    var data;
-    try { data = await authRequest("/auth/v1/token?grant_type=password", "POST", { email: email, password: password }); }
-    catch (e) { throw friendlyAuthError(e); }
-    var sess = sessionFrom(data, email);
-    if (!sess || !sess.user.id) throw new Error("Accesso non riuscito.");
-    var uid = sess.user.id;
+  /* ---------- ripristino archivio cloud (dispositivo pulito o sostituzione confermata) ---------- */
+  async function restoreFromCloud(sess, uid, vault, dekRaw, passphrase, autoLock, opts) {
+    opts = opts || {};
+    if (!vault || !vault.envelope) throw new Error("Nessun archivio cloud trovato per questo account. Attiva prima la sync dal dispositivo principale.");
+    if (!VF.security || typeof VF.security.setupRecoveredVault !== "function") throw new Error("Modulo di sicurezza non disponibile.");
     overrideSession = sess;
     var created = false;
     try {
-      var vault = await fetchVault(uid);
-      if (!vault || !vault.envelope) throw new Error("Nessun archivio cloud trovato per questo account. Attiva prima la sync dal dispositivo principale.");
-      var dekRaw = await unwrapEnvelope(vault.envelope, passphrase);
       var tempKey = await deriveContentKey(dekRaw);
       var remoteMeta = await fetchRemoteMeta(uid);
       var keys = Object.keys(remoteMeta);
@@ -1053,17 +1315,26 @@
       if (!archiveData) throw new Error("Nessun archivio trovato nel cloud per questo account.");
       var made;
       try {
-        made = await VF.security.setupRecoveredVault(dekRaw, passphrase, autoLock);
+        made = await VF.security.setupRecoveredVault(dekRaw, passphrase, autoLock, { replace: !!opts.replaceLocal });
         created = true;
         if (VF.attachments && typeof VF.attachments.clearAll === "function") {
           try { await VF.attachments.clearAll(); } catch (e0) {}
         }
         for (var a = 0; a < attItems.length; a++) await VF.attachments.importPlain(attItems[a]);
+        if (!garageData) {
+          VF.garageCache = null;
+          try { localStorage.removeItem((VF.store && VF.store.GARAGE_KEY) || "garageManagerPro.v1"); } catch (e1) {}
+        }
         await VF.store.applyPayload({ db: archiveData, garage: garageData });
       } catch (e) {
         if (created) {
-          try { await VF.store.clearAll(); } catch (e2) {}
+          try { if (VF.attachments && VF.attachments.clearAll) await VF.attachments.clearAll(); } catch (e2) {}
+          try { if (VF.store && VF.store.forget) VF.store.forget(); } catch (e2) {}
           try { VF.security.reset(); } catch (e2) {}
+          try { localStorage.removeItem((VF.store && VF.store.LS_KEY) || "vitaFacile.v1"); } catch (e2) {}
+          try { localStorage.removeItem((VF.store && VF.store.LS_ENC) || "vitaFacile.archive.v1"); } catch (e2) {}
+          try { localStorage.removeItem("vitaFacile.security.v1"); } catch (e2) {}
+          try { localStorage.removeItem((VF.store && VF.store.GARAGE_KEY) || "garageManagerPro.v1"); } catch (e2) {}
         }
         throw e;
       }
@@ -1092,10 +1363,45 @@
       pendingEnvelope = false;
       state.envelopeAt = vault.updated_at || "";
       vaultReady = uid + ":" + (await keyIdFor(dekRaw));
+      state.autoSync = true;
       persist();
+      try { if (VF.views && VF.views.reloadGarage) VF.views.reloadGarage(); } catch (e) {}
+      try { if (VF.views && VF.views.render) VF.views.render(); } catch (e) {}
       notify();
       if (state.autoSync && material) scheduleSync(200);
-      return { ok: true, recoveryKey: made && made.recoveryKey ? made.recoveryKey : null, user: sess.user };
+      return { ok: true, signedIn: true, restored: true, uploaded: false, recoveryKey: made && made.recoveryKey ? made.recoveryKey : null, user: sess.user };
+    } catch (e) {
+      overrideSession = null;
+      throw e;
+    }
+  }
+  async function restoreVault(params) {
+    params = params || {};
+    loadState();
+    requireConfig();
+    var email = String(params.email || "").trim();
+    var password = String(params.password || "");
+    var passphrase = String(params.passphrase || "");
+    var autoLock = Number(params.autoLock) || 5;
+    if (!validateEmail(email)) throw new Error("Inserisci un indirizzo email valido.");
+    if (!password) throw new Error("Inserisci la password dell'account.");
+    var minLen = VF.security && VF.security.MIN_LEN ? VF.security.MIN_LEN : 8;
+    if (passphrase.length < minLen) throw new Error("Inserisci la passphrase dell'archivio (minimo " + minLen + " caratteri).");
+    if (VF.security && typeof VF.security.isEnabled === "function" && VF.security.isEnabled()) {
+      throw new Error("Su questo dispositivo è già attivo un archivio locale. Per recuperare dal cloud usa un dispositivo pulito o svuota prima i dati locali.");
+    }
+    var data;
+    try { data = await authRequest("/auth/v1/token?grant_type=password", "POST", { email: email, password: password }); }
+    catch (e) { throw friendlyAuthError(e); }
+    var sess = sessionFrom(data, email);
+    if (!sess || !sess.user.id) throw new Error("Accesso non riuscito.");
+    var uid = sess.user.id;
+    overrideSession = sess;
+    try {
+      var vault = await fetchVault(uid);
+      if (!vault || !vault.envelope) throw new Error("Nessun archivio cloud trovato per questo account. Attiva prima la sync dal dispositivo principale.");
+      var dekRaw = await unwrapEnvelope(vault.envelope, passphrase);
+      return await restoreFromCloud(sess, uid, vault, dekRaw, passphrase, autoLock, { replaceLocal: false });
     } catch (e) {
       overrideSession = null;
       throw e;
@@ -1144,15 +1450,22 @@
     notify();
     if (state.autoSync && state.session && material) scheduleSync(80);
   }
+  function presenceSync(delay) {
+    if (!state.session || !material) return;
+    var force = !!state.envelopeDirty || pendingEnvelope;
+    if (state.autoSync || force) scheduleSync(delay == null ? 800 : delay, force);
+  }
   function bindNetwork() {
     if (netBound || typeof window.addEventListener !== "function") return;
     netBound = true;
-    window.addEventListener("online", function () {
-      if (state.session && material) {
-        var force = !!state.envelopeDirty || pendingEnvelope;
-        if (state.autoSync || force) scheduleSync(1200, force);
-      }
-    });
+    window.addEventListener("online", function () { presenceSync(1200); });
+    window.addEventListener("focus", function () { presenceSync(900); });
+    window.addEventListener("pageshow", function () { presenceSync(900); });
+    if (typeof document !== "undefined" && document && typeof document.addEventListener === "function") {
+      document.addEventListener("visibilitychange", function () {
+        if (document.visibilityState === "visible") presenceSync(700);
+      });
+    }
   }
   function init() {
     loadState();
@@ -1176,6 +1489,9 @@
     signIn: signIn,
     signOut: signOut,
     restoreVault: restoreVault,
+    accountSignUp: accountSignUp,
+    accountLogin: accountLogin,
+    consumeAuthRedirect: consumeAuthRedirect,
     syncNow: syncNow,
     setAutoSync: setAutoSync
   };

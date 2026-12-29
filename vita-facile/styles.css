@@ -337,7 +337,7 @@ select.input{appearance:none;background-image:linear-gradient(45deg,transparent 
 .widget-config-row{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:9px 11px}
 .widget-config-actions{display:flex;gap:4px}
 
-.modal-overlay{position:fixed;inset:0;background:rgba(3,7,11,.72);backdrop-filter:blur(4px);z-index:100;display:flex;align-items:flex-start;justify-content:center;padding:calc(5vh + var(--safe-top)) calc(16px + var(--safe-right)) calc(5vh + var(--safe-bottom)) calc(16px + var(--safe-left));overflow-y:auto}
+.modal-overlay{position:fixed;inset:0;background:rgba(3,7,11,.72);backdrop-filter:blur(4px);z-index:700;display:flex;align-items:flex-start;justify-content:center;padding:calc(5vh + var(--safe-top)) calc(16px + var(--safe-right)) calc(5vh + var(--safe-bottom)) calc(16px + var(--safe-left));overflow-y:auto}
 .modal{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line2);border-radius:20px;box-shadow:var(--shadow);width:100%;max-width:520px;animation:modalIn .18s ease}
 .modal-wide{max-width:780px}
 @keyframes modalIn{from{opacity:0;transform:translateY(8px) scale(.99)}to{opacity:1;transform:none}}
@@ -362,6 +362,21 @@ select.input{appearance:none;background-image:linear-gradient(45deg,transparent 
 .lock-card .btn-block{display:inline-flex;justify-content:center;margin-top:2px}
 .lock-card .lock-err{color:var(--red);font-size:12px;margin:-4px 0 10px}
 body.vf-locked{overflow:hidden}
+.welcome-screen{z-index:600}
+.welcome-card{width:min(430px,100%);background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line2);border-radius:22px;box-shadow:var(--shadow);padding:26px 22px;text-align:left;margin:auto}
+.welcome-card .lock-logo{margin:0 auto 14px}
+.welcome-card h2{font-size:20px;text-align:center;margin:0 0 8px}
+.welcome-card>p{text-align:center;margin:0 0 14px;line-height:1.55}
+.welcome-actions{display:flex;flex-direction:column;gap:8px;margin:14px 0 0}
+.welcome-card .welcome-actions .btn{width:100%;justify-content:center}
+.welcome-fields{display:flex;flex-direction:column;gap:10px;margin:4px 0}
+.welcome-card .field{display:flex;flex-direction:column;gap:5px}
+.welcome-card .field label{font-size:11px;font-weight:700;color:var(--muted)}
+.welcome-card .input{text-align:left;font-size:14px;letter-spacing:normal;margin-bottom:0}
+.welcome-card .btn-block{width:100%;display:inline-flex;justify-content:center;margin-top:10px}
+.welcome-links{display:flex;flex-direction:column;gap:4px;margin-top:12px}
+.welcome-links .btn{width:100%;justify-content:center}
+.welcome-err{color:var(--red);font-size:12px;margin:10px 0 0;line-height:1.5;text-align:left}
 .confirm-text{font-size:13.5px;line-height:1.6}
 .toast-root{position:fixed;bottom:calc(18px + var(--safe-bottom));left:50%;transform:translateX(-50%);z-index:200;display:flex;flex-direction:column;gap:8px;align-items:center;pointer-events:none;width:min(480px,calc(100vw - 24px - var(--safe-left) - var(--safe-right)))}
 .toast{background:#1b2836;border:1px solid var(--line2);border-left:3px solid var(--accent);border-radius:11px;padding:10px 14px;font-size:12.5px;box-shadow:var(--shadow);animation:toastIn .2s ease;width:100%}

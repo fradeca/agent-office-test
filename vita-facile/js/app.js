@@ -81,7 +81,7 @@
     var body = '<div class="modal-body">' +
       '<p class="confirm-text">' + (installed ? "VitaFacile è già installata su questo dispositivo." : "Installa VitaFacile come app: si apre a tutto schermo, parte dalla schermata Home/desktop e funziona anche senza connessione.") + '</p>' +
       '<ol class="install-steps">' + steps + '</ol>' +
-      '<p class="small mut">I dati (schede, allegati e Garage) restano sul dispositivo dove usi l\'app. Con la <strong>sync cloud cifrata</strong> (Profilo) puoi salvarne una copia protetta e ripristinarla su un altro dispositivo; in alternativa usa <strong>Esporta backup</strong>.</p>' +
+      '<p class="small mut">I dati (schede, allegati e Garage) sono cifrati sul dispositivo. Con l\'<strong>account VitaFacile</strong> (Profilo) l\'archivio cifrato si sincronizza automaticamente tra telefono e PC: accedi con lo stesso account su ogni dispositivo per ritrovare i tuoi dati. In alternativa usa <strong>Esporta backup</strong>.</p>' +
       localNote + '</div>' +
       '<div class="modal-foot">' +
       (installEvt ? '<button type="button" class="btn btn-primary" onclick="VF.installApp()">' + UI.ico("download") + ' Installa ora</button>' : "") +
@@ -232,7 +232,7 @@
       });
     }, "Ripristina snapshot");
   };
-  /* ---------- sync cloud cifrata (Supabase) ---------- */
+  /* ---------- account unificato VitaFacile (registrazione/accesso + sync cifrata) ---------- */
   function formatSyncTime(iso) {
     if (!iso) return "Mai";
     try {
@@ -244,49 +244,46 @@
   }
   function cloudBoxHTML() {
     var sec = VF.security ? VF.security.info() : { enabled: false, archive: false };
-    if (!VF.cloudSync) return '<div class="storage-row"><strong>Sync cloud cifrata</strong><span class="pill pill-neutral">Non disponibile</span></div>';
+    if (!VF.cloudSync) return '<div class="storage-row"><strong>Account VitaFacile</strong><span class="pill pill-neutral">Non disponibile</span></div>';
     var cs = VF.cloudSync.state();
     if (!cs.configured) {
-      return '<div class="storage-row"><strong>Sync cloud cifrata</strong><span class="pill pill-warn">Non configurata</span></div>' +
+      return '<div class="storage-row"><strong>Account VitaFacile</strong><span class="pill pill-warn">Non configurato</span></div>' +
         '<div class="small mut">Configura il Project URL e la chiave publishable del progetto Supabase in <code>js/cloud-config.js</code>.</div>';
     }
-    if (!sec.archive) {
-      return '<div class="storage-row"><strong>Sync cloud cifrata (Supabase)</strong><span class="pill pill-warn">Serve passphrase</span></div>' +
-        '<div class="small mut">La sync cloud salva una copia cifrata di schede, allegati e Garage e la ripristina su altri dispositivi. Per usarla imposta prima una passphrase: i dati vengono cifrati sul dispositivo prima di lasciarlo.</div>' +
-        '<div class="settings-actions" style="margin:8px 0 0"><button type="button" class="btn btn-primary btn-sm" onclick="VF.security.openSetPin()">' + UI.ico("lock") + ' Cifra archivio e imposta passphrase</button></div>' +
-        (!sec.enabled ? '<div class="small mut">Hai già una copia cloud su un altro dispositivo? Su questo dispositivo pulito puoi usare «Recupera su nuovo dispositivo».</div>' : '<div class="small mut">Per recuperare un archivio cloud su questo dispositivo rimuovi prima il PIN locale oppure usa un dispositivo pulito.</div>');
-    }
     if (!cs.signedIn) {
-      return '<div class="storage-row"><strong>Sync cloud cifrata (Supabase)</strong><span class="pill pill-neutral">Non attiva</span></div>' +
-        '<div class="small mut">Attiva la sync cloud cifrata per salvare automaticamente una copia di schede, allegati e Garage su Supabase e ripristinarla su un altro dispositivo. Supabase conserva solo contenuti cifrati con AES-256-GCM sul dispositivo e metadati minimi (tipo, revisione, dimensione, data): non può leggere i tuoi dati.</div>' +
+      var intro = !sec.archive
+        ? "Crea un account VitaFacile per cifrare l'archivio e ritrovare automaticamente gli stessi dati su telefono e PC. Se hai già creato l'account su un altro dispositivo, accedi: l'archivio cifrato verrà scaricato qui."
+        : "Accedi al tuo account VitaFacile per collegare questo dispositivo: l'archivio cifrato verrà sincronizzato automaticamente con telefono e PC. Creando un account da qui, l'archivio già presente su questo dispositivo viene cifrato e caricato.";
+      return '<div class="storage-row"><strong>Account VitaFacile</strong><span class="pill pill-neutral">Non connesso</span></div>' +
+        '<div class="small mut">' + U.esc(intro) + '</div>' +
         '<div class="settings-actions" style="margin:8px 0 0">' +
-        '<button type="button" class="btn btn-primary btn-sm" onclick="VF.cloudOpenAccount()">' + UI.ico("key") + ' Accedi o crea account</button>' +
-        (!sec.enabled ? '<button type="button" class="btn btn-ghost btn-sm" onclick="VF.cloudOpenRestore()">' + UI.ico("upload") + ' Recupera su nuovo dispositivo</button>' : '') +
+        '<button type="button" class="btn btn-primary btn-sm" onclick="VF.cloudOpenAccount({mode:\'login\'})">' + UI.ico("key") + ' Accedi</button>' +
+        '<button type="button" class="btn btn-ghost btn-sm" onclick="VF.cloudOpenAccount({mode:\'signup\'})">' + UI.ico("users") + ' Crea account</button>' +
         '</div>' +
-        '<div class="small mut">La chiave dell\'archivio è protetta dalla tua passphrase (PBKDF2) e non viene mai inviata in chiaro. Per ripristinare su un nuovo dispositivo servono email, password dell\'account e passphrase dell\'archivio.</div>';
+        '<div class="small mut">Supabase conserva solo contenuti cifrati (AES-256-GCM sul dispositivo) e metadati minimi (tipo, revisione, dimensione, data): non può leggere i tuoi dati. La passphrase dell\'archivio non viene mai inviata.</div>';
     }
     if (!cs.materialReady) {
       if (!cs.hasMaterial) {
-        return '<div class="storage-row"><strong>Sync cloud · ' + U.esc(cs.email) + '</strong><span class="pill pill-warn">Aggiorna protezione</span></div>' +
+        return '<div class="storage-row"><strong>Account VitaFacile · ' + U.esc(cs.email) + '</strong><span class="pill pill-warn">Aggiorna protezione</span></div>' +
           '<div class="small mut">L\'archivio locale usa una protezione precedente senza chiave dati dedicata (configurazione v3). Cambia la passphrase dal profilo per aggiornarla e attivare la sync cifrata: la copia cloud esistente non viene toccata finché non è pronta.</div>' +
           '<div class="settings-actions" style="margin:8px 0 0"><button type="button" class="btn btn-primary btn-sm" onclick="VF.security.openChangePin()">' + UI.ico("key") + ' Aggiorna passphrase</button>' +
           '<button type="button" class="btn btn-ghost btn-sm" onclick="VF.cloudSignOut()">Esci dall\'account</button></div>';
       }
-      return '<div class="storage-row"><strong>Sync cloud · ' + U.esc(cs.email) + '</strong><span class="pill pill-soon">Preparazione…</span></div><div class="small mut">Derivazione della chiave di cifratura della sync in corso.</div>';
+      return '<div class="storage-row"><strong>Account VitaFacile · ' + U.esc(cs.email) + '</strong><span class="pill pill-soon">Preparazione…</span></div><div class="small mut">Derivazione della chiave di cifratura della sync in corso.</div>';
     }
-    var pill = cs.syncing ? '<span class="pill pill-soon">Sincronizzazione…</span>' : (cs.lastError ? '<span class="pill pill-warn">Errore</span>' : (cs.lastSyncAt ? '<span class="pill pill-ok">Sincronizzata</span>' : '<span class="pill pill-neutral">In attesa</span>'));
+    var pill = cs.syncing ? '<span class="pill pill-soon">Sincronizzazione…</span>' : (cs.lastError ? '<span class="pill pill-warn">Errore</span>' : (cs.lastSyncAt ? '<span class="pill pill-ok">Sincronizzato</span>' : '<span class="pill pill-neutral">In attesa</span>'));
     var status = cs.lastError
       ? '<div class="small" style="color:var(--red)">' + UI.ico("alert") + ' ' + U.esc(cs.lastError) + '</div>'
       : (cs.lastConflict ? '<div class="small mut">' + UI.ico("info") + ' ' + U.esc(cs.lastConflict) + '</div>' : '');
-    return '<div class="storage-row"><strong>Sync cloud · ' + U.esc(cs.email) + '</strong>' + pill + '</div>' +
+    return '<div class="storage-row"><strong>Account VitaFacile · ' + U.esc(cs.email) + '</strong>' + pill + '</div>' +
       '<div class="small mut">Ultima sincronizzazione: ' + U.esc(formatSyncTime(cs.lastSyncAt)) + (cs.autoSync ? ' · automatica attiva' : ' · automatica disattivata') + '</div>' +
       status +
       '<div class="settings-actions" style="margin:8px 0 0">' +
       '<button type="button" class="btn btn-primary btn-sm" onclick="VF.cloudSyncNow()"' + (cs.syncing ? ' disabled' : '') + '>' + UI.ico("refresh") + ' Sincronizza ora</button>' +
       '<button type="button" class="btn btn-ghost btn-sm" onclick="VF.cloudToggleAuto()">' + UI.ico("clock") + ' Automatica: ' + (cs.autoSync ? 'sì' : 'no') + '</button>' +
-      '<button type="button" class="btn btn-ghost btn-sm" onclick="VF.cloudSignOut()">' + UI.ico("unlock") + ' Scollega</button>' +
+      '<button type="button" class="btn btn-ghost btn-sm" onclick="VF.cloudSignOut()">' + UI.ico("unlock") + ' Esci</button>' +
       '</div>' +
-      '<div class="small mut">Schede, allegati e Garage sono cifrati sul dispositivo (AES-256-GCM) prima dell\'invio; Supabase salva solo contenuti cifrati e metadati minimi. Per ripristinare altrove servono email, password e passphrase dell\'archivio.</div>';
+      '<div class="small mut">Schede, allegati e Garage sono cifrati sul dispositivo (AES-256-GCM) prima dell\'invio; Supabase salva solo contenuti cifrati e metadati minimi. Accedendo con lo stesso account su un altro dispositivo ritrovi automaticamente questi dati.</div>';
   }
   VF.refreshCloudBox = function () {
     var box = document.getElementById("profileCloud");
@@ -295,12 +292,12 @@
   VF.cloudSyncNow = function () {
     if (!VF.cloudSync) return;
     VF.refreshCloudBox();
-    UI.toast("Sincronizzazione cloud in corso…");
+    UI.toast("Sincronizzazione in corso…");
     VF.cloudSync.syncNow().then(function () {
-      UI.toast("Sync cloud completata.");
+      UI.toast("Sincronizzazione completata.");
       VF.refreshCloudBox();
     }).catch(function (err) {
-      UI.toast(err && err.message ? err.message : "Sync cloud non riuscita.", "err");
+      UI.toast(err && err.message ? err.message : "Sincronizzazione non riuscita.", "err");
       VF.refreshCloudBox();
     });
   };
@@ -308,95 +305,275 @@
     if (!VF.cloudSync) return;
     var cs = VF.cloudSync.state();
     VF.cloudSync.setAutoSync(!cs.autoSync);
-    UI.toast(cs.autoSync ? "Sync automatica disattivata: usa «Sincronizza ora» quando vuoi." : "Sync automatica attivata.");
+    UI.toast(cs.autoSync ? "Sincronizzazione automatica disattivata: usa «Sincronizza ora» quando vuoi." : "Sincronizzazione automatica attivata.");
     VF.refreshCloudBox();
   };
   VF.cloudSignOut = function () {
     if (!VF.cloudSync) return;
-    UI.confirmModal("Scollegare questo dispositivo dalla sync cloud? La copia cifrata su Supabase non viene cancellata. Per riattivarla dovrai accedere di nuovo.", function () {
-      VF.cloudSync.signOut().then(function () {
-        UI.toast("Sync cloud scollegata su questo dispositivo.");
+    UI.confirmModal("Uscire dall'account su questo dispositivo? I dati locali restano cifrati qui e la copia cifrata nel tuo account non viene cancellata. Per rientrare ti serviranno email, password e passphrase dell'archivio.", function () {
+      var done = function () {
+        UI.toast("Uscito dall'account su questo dispositivo.");
         if (VF.openProfile) VF.openProfile();
-      }).catch(function () {
-        UI.toast("Sync cloud scollegata su questo dispositivo.");
-        if (VF.openProfile) VF.openProfile();
-      });
-    }, "Scollega");
+      };
+      VF.cloudSync.signOut().then(done, done);
+    }, "Esci dall'account");
   };
-  VF.cloudOpenAccount = function () {
-    if (!VF.cloudSync) return;
-    var cs = VF.cloudSync.state();
-    if (!cs.configured) { UI.toast("Sync cloud non configurata.", "err"); return; }
+
+  /* ---------- schermata account (primo avvio, profilo, blocco) ---------- */
+  var accountCtx = { from: "gate", view: "welcome" };
+  var pendingLogin = null;
+  function isFreshDevice() {
+    try {
+      return localStorage.getItem("vitaFacile.v1") === null &&
+        localStorage.getItem("vitaFacile.archive.v1") === null &&
+        localStorage.getItem("vitaFacile.security.v1") === null;
+    } catch (e) { return false; }
+  }
+  function removeAccountScreen() {
+    var el = document.getElementById("vfAccountScreen");
+    if (el) el.remove();
+    if (!document.getElementById("vfLockScreen")) document.body.classList.remove("vf-locked");
+  }
+  function setAccountErr(msg) {
+    var el = document.getElementById("vfAccountErr");
+    if (el) { el.textContent = msg || ""; el.hidden = !msg; }
+  }
+  function accountBusy(busy, label) {
+    var btn = document.getElementById("vfAccountBtn");
+    if (!btn) return;
+    btn.disabled = !!busy;
+    btn.textContent = busy ? (label || "Attendere…") : (accountCtx.view === "signup" ? "Crea account e sincronizza" : "Accedi");
+  }
+  function accountFieldsHTML(mode) {
     var sec = VF.security ? VF.security.info() : { archive: false };
-    if (!sec.archive) { UI.toast("Cifra prima l'archivio con una passphrase per attivare la sync cloud.", "err"); return; }
-    UI.openForm({
-      title: "Sync cloud cifrata", sub: "Accedi con email e password dell'account Supabase", wide: true, submitLabel: "Accedi",
-      fields: [
-        { type: "html", html: '<p class="ai-disclaimer">' + UI.ico("shield") + " I dati vengono cifrati sul dispositivo prima di essere inviati a Supabase. L'account serve solo per autenticarti e sincronizzare la copia cifrata tra i tuoi dispositivi.</p>" },
-        { name: "email", label: "Email", type: "email", value: "", full: true, required: true, placeholder: "nome@esempio.it" },
-        { name: "password", label: "Password account", type: "password", value: "", full: true, required: true, placeholder: "Minimo 8 caratteri" }
-      ],
-      bottomHTML: '<div class="small mut" style="margin-top:8px">Non hai un account? <button type="button" class="btn btn-ghost btn-sm" onclick="VF.cloudOpenRegister()">Crea account</button></div>',
-      onSubmit: async function (data) {
-        await VF.cloudSync.signIn(data.email, data.password);
-        UI.toast("Accesso eseguito: sync cloud in avvio.");
-        setTimeout(function () { if (VF.openProfile) VF.openProfile(); }, 80);
-        return true;
-      }
-    });
-  };
-  VF.cloudOpenRegister = function () {
-    if (!VF.cloudSync) return;
-    var cs = VF.cloudSync.state();
-    if (!cs.configured) { UI.toast("Sync cloud non configurata.", "err"); return; }
+    var minLen = (VF.security && VF.security.MIN_LEN) || 8;
+    var autoOpts = [["1", "1 minuto"], ["5", "5 minuti"], ["15", "15 minuti"], ["30", "30 minuti"], ["60", "60 minuti"]].map(function (o) {
+      return '<option value="' + o[0] + '"' + (o[0] === "5" ? " selected" : "") + ">" + o[1] + "</option>";
+    }).join("");
+    var html = '<div class="field"><label for="accEmail">Email</label><input class="input" id="accEmail" type="email" autocomplete="email" required placeholder="nome@esempio.it"></div>' +
+      '<div class="field"><label for="accPassword">Password dell\'account' + (mode === "signup" ? " (min 8 caratteri)" : "") + '</label><input class="input" id="accPassword" type="password" autocomplete="' + (mode === "signup" ? "new-password" : "current-password") + '" required placeholder="' + (mode === "signup" ? "Almeno 8 caratteri" : "Password account") + '"></div>';
+    if (mode === "signup") {
+      html += '<div class="field"><label for="accPassword2">Conferma password account</label><input class="input" id="accPassword2" type="password" autocomplete="new-password" required></div>';
+    }
+    if (mode === "signup" && !sec.archive) {
+      html += '<div class="field"><label for="accPassphrase">Passphrase dell\'archivio (min ' + minLen + ' caratteri)</label><input class="input" id="accPassphrase" type="password" autocomplete="new-password" required placeholder="Es. una frase lunga o 8+ cifre"></div>' +
+        '<div class="field"><label for="accPassphrase2">Conferma passphrase dell\'archivio</label><input class="input" id="accPassphrase2" type="password" autocomplete="new-password" required></div>' +
+        '<div class="field"><label for="accAutoLock">Blocco automatico dopo inattività</label><select class="input" id="accAutoLock">' + autoOpts + '</select></div>';
+    } else if (mode === "signup" && sec.archive) {
+      html += '<div class="field"><label for="accPassphrase">Passphrase dell\'archivio locale (min ' + minLen + ' caratteri)</label><input class="input" id="accPassphrase" type="password" autocomplete="current-password" required placeholder="Quella che usi per sbloccare l\'app"></div>';
+    } else {
+      html += '<div class="field"><label for="accPassphrase">Passphrase dell\'archivio (min ' + minLen + ' caratteri)</label><input class="input" id="accPassphrase" type="password" autocomplete="current-password" required placeholder="Quella scelta alla registrazione"></div>' +
+        '<div class="field"><label for="accAutoLock">Blocco automatico (se il dispositivo è nuovo)</label><select class="input" id="accAutoLock">' + autoOpts + '</select></div>';
+    }
+    return html;
+  }
+  function renderAccountView() {
+    var host = document.getElementById("vfAccountScreen");
+    if (!host) return;
+    var mode = accountCtx.view, from = accountCtx.from;
     var sec = VF.security ? VF.security.info() : { archive: false };
-    if (!sec.archive) { UI.toast("Cifra prima l'archivio con una passphrase per attivare la sync cloud.", "err"); return; }
-    UI.openForm({
-      title: "Crea account per la sync cloud", sub: "Registrazione Supabase con email e password", wide: true, submitLabel: "Crea account",
-      fields: [
-        { type: "html", html: '<p class="ai-disclaimer">' + UI.ico("shield") + " Dopo la registrazione Supabase potrebbe chiedere di confermare l'email. Appena confermi e accedi, la sync cifrata parte automaticamente. La passphrase dell'archivio NON è la password dell'account: scegli una password diversa." + "</p>" },
-        { name: "email", label: "Email", type: "email", value: "", full: true, required: true, placeholder: "nome@esempio.it" },
-        { name: "password", label: "Password account (min 8 caratteri)", type: "password", value: "", full: true, required: true },
-        { name: "password2", label: "Conferma password account", type: "password", value: "", full: true, required: true }
-      ],
-      bottomHTML: '<div class="small mut" style="margin-top:8px">Hai già un account? <button type="button" class="btn btn-ghost btn-sm" onclick="VF.cloudOpenAccount()">Accedi</button></div>',
-      onSubmit: async function (data) {
-        if (data.password !== data.password2) throw new Error("Le password non coincidono.");
-        var res = await VF.cloudSync.signUp(data.email, data.password);
-        if (res && res.needsConfirmation) UI.toast("Account creato. Controlla la tua email, conferma l'indirizzo e poi accedi per avviare la sync.");
-        else UI.toast("Account creato: sync cloud cifrata attivata.");
-        setTimeout(function () { if (VF.openProfile) VF.openProfile(); }, 80);
-        return true;
-      }
-    });
+    var html = "";
+    if (mode === "welcome") {
+      html = '<div class="welcome-card">' +
+        '<div class="lock-logo" aria-hidden="true">V</div>' +
+        '<h2>VitaFacile</h2>' +
+        '<p class="small mut">Crea il tuo account VitaFacile: l\'archivio cifrato viene salvato nel tuo account e lo ritrovi automaticamente su ogni dispositivo, telefono e PC. Su questo dispositivo non ci sono ancora dati.</p>' +
+        '<div class="welcome-actions">' +
+        '<button type="button" class="btn btn-primary btn-block" onclick="VF.accountGo(\'signup\')">' + UI.ico("users") + ' Crea account</button>' +
+        '<button type="button" class="btn btn-ghost btn-block" onclick="VF.accountGo(\'login\')">' + UI.ico("key") + ' Accedi</button>' +
+        '<button type="button" class="btn btn-ghost btn-block" onclick="VF.accountSkip()">Continua senza account</button>' +
+        '</div>' +
+        '<p class="small mut" style="margin-top:14px">Con l\'account i dati sono cifrati sul dispositivo (AES-256-GCM) prima di essere salvati nel tuo account; nessuno può leggerli, nemmeno il servizio cloud. Senza account restano solo su questo dispositivo.</p>' +
+        '</div>';
+    } else if (mode === "signup") {
+      html = '<div class="welcome-card">' +
+        '<div class="lock-logo" aria-hidden="true">V</div>' +
+        '<h2>Crea account VitaFacile</h2>' +
+        '<p class="small mut">' + (sec.archive ? "L'account verrà collegato all'archivio cifrato già presente su questo dispositivo e caricato automaticamente per telefono e PC." : "Scegli email e password per l'account e una passphrase per cifrare l'archivio. Password account e passphrase sono diverse: la passphrase non lascia mai il dispositivo.") + '</p>' +
+        '<form id="vfAccountForm" data-mode="signup" onsubmit="return VF.accountSubmit(event)" autocomplete="off">' +
+        '<div class="welcome-fields">' + accountFieldsHTML("signup") + '</div>' +
+        '<p class="welcome-err" id="vfAccountErr" hidden></p>' +
+        '<button type="submit" class="btn btn-primary btn-block" id="vfAccountBtn">Crea account e sincronizza</button>' +
+        '</form>' +
+        '<div class="welcome-links">' +
+        (from !== "lock" ? '<button type="button" class="btn btn-ghost btn-sm" onclick="VF.accountGo(\'login\')">Hai già un account? Accedi</button>' : '') +
+        '<button type="button" class="btn btn-ghost btn-sm" onclick="VF.accountCancel()">' + (from === "gate" ? "Indietro" : "Annulla") + '</button>' +
+        '</div></div>';
+    } else {
+      html = '<div class="welcome-card">' +
+        '<div class="lock-logo" aria-hidden="true">V</div>' +
+        '<h2>Accedi al tuo account</h2>' +
+        '<p class="small mut">' + (sec.archive ? "Inserisci email e password dell'account e la passphrase che sblocca il tuo archivio cifrato. Se questo dispositivo è nuovo, l'archivio verrà ripristinato automaticamente; se contiene dati diversi ti chiederemo conferma prima di sostituirli." : "Inserisci email, password dell'account e passphrase dell'archivio. Se hai già usato l'account su un altro dispositivo, ritroverai qui i tuoi dati cifrati.") + '</p>' +
+        '<form id="vfAccountForm" data-mode="login" onsubmit="return VF.accountSubmit(event)" autocomplete="off">' +
+        '<div class="welcome-fields">' + accountFieldsHTML("login") + '</div>' +
+        '<p class="welcome-err" id="vfAccountErr" hidden></p>' +
+        '<button type="submit" class="btn btn-primary btn-block" id="vfAccountBtn">Accedi</button>' +
+        '</form>' +
+        '<div class="welcome-links">' +
+        (from !== "lock" ? '<button type="button" class="btn btn-ghost btn-sm" onclick="VF.accountGo(\'signup\')">Non hai un account? Crea account</button>' : '') +
+        '<button type="button" class="btn btn-ghost btn-sm" onclick="VF.accountCancel()">' + (from === "gate" ? "Indietro" : "Annulla") + '</button>' +
+        '</div></div>';
+    }
+    host.innerHTML = html;
+    var first = host.querySelector("input");
+    if (first) setTimeout(function () { try { first.focus(); } catch (e) {} }, 40);
+  }
+  function openAccountScreen(from, view) {
+    accountCtx = { from: from || "profile", view: view || (from === "lock" ? "login" : "welcome") };
+    var el = document.getElementById("vfAccountScreen");
+    if (!el) {
+      el = document.createElement("div");
+      el.id = "vfAccountScreen";
+      el.className = "lock-screen welcome-screen";
+      document.body.appendChild(el);
+    }
+    document.body.classList.add("vf-locked");
+    renderAccountView();
+  }
+  VF.accountGo = function (view) {
+    accountCtx.view = view;
+    renderAccountView();
   };
-  VF.cloudOpenRestore = function () {
-    if (!VF.cloudSync) return;
-    if (!VF.cloudSync.state().configured) { UI.toast("Sync cloud non configurata.", "err"); return; }
-    var sec = VF.security ? VF.security.info() : { enabled: false };
-    if (sec.enabled) { UI.toast("Su questo dispositivo è già attivo un archivio locale. Per recuperare dal cloud usa un dispositivo pulito o svuota prima i dati.", "err"); return; }
-    UI.openForm({
-      title: "Recupera archivio dal cloud", sub: "Nuovo dispositivo: scarica e decifra la copia cifrata", wide: true, submitLabel: "Recupera archivio",
-      fields: [
-        { type: "html", html: '<p class="ai-disclaimer">' + UI.ico("info") + " Inserisci email e password dell'account e la passphrase con cui era protetto l'archivio. I dati vengono scaricati cifrati e decifrati solo su questo dispositivo. I dati locali attuali verranno sostituiti da quelli del cloud.</p>" },
-        { name: "email", label: "Email account", type: "email", value: "", full: true, required: true, placeholder: "nome@esempio.it" },
-        { name: "password", label: "Password account", type: "password", value: "", full: true, required: true },
-        { name: "passphrase", label: "Passphrase dell'archivio (min " + ((VF.security && VF.security.MIN_LEN) || 8) + " caratteri)", type: "password", value: "", full: true, required: true },
-        { name: "autoLock", label: "Blocco automatico dopo inattività", type: "select", options: [{ value: "1", label: "1 minuto" }, { value: "5", label: "5 minuti" }, { value: "15", label: "15 minuti" }, { value: "30", label: "30 minuti" }, { value: "60", label: "60 minuti" }], value: "5", full: true }
-      ],
-      onSubmit: async function (data) {
-        var res = await VF.cloudSync.restoreVault({ email: data.email, password: data.password, passphrase: data.passphrase, autoLock: Number(data.autoLock) });
-        try { if (VF.views && VF.views.reloadGarage) VF.views.reloadGarage(); if (VF.views && VF.views.render) VF.views.render(); } catch (e) {}
-        UI.toast("Archivio ripristinato dal cloud cifrato.");
-        if (res && res.recoveryKey && VF.security && VF.security.showRecoveryKey) {
-          setTimeout(function () { VF.security.showRecoveryKey(res.recoveryKey); }, 60);
-        } else {
-          setTimeout(function () { if (VF.openProfile) VF.openProfile(); }, 80);
+  VF.accountCancel = function () {
+    pendingLogin = null;
+    var from = accountCtx.from;
+    removeAccountScreen();
+    if (from === "gate") {
+      openAccountScreen("gate", "welcome");
+    } else if (from === "lock") {
+      /* resta visibile la schermata di blocco */
+    }
+  };
+  VF.accountSkip = function () {
+    removeAccountScreen();
+    startApp();
+  };
+  VF.accountSubmit = function (ev) {
+    if (ev && ev.preventDefault) ev.preventDefault();
+    var mode = accountCtx.view, from = accountCtx.from;
+    var sec = VF.security ? VF.security.info() : { archive: false };
+    var minLen = (VF.security && VF.security.MIN_LEN) || 8;
+    var val = function (id) { var el = document.getElementById(id); return el ? el.value : ""; };
+    var data = {
+      email: val("accEmail").trim(),
+      password: val("accPassword"),
+      passphrase: val("accPassphrase"),
+      autoLock: Number(val("accAutoLock")) || 5
+    };
+    try {
+      if (!VF.cloudSync || !VF.cloudSync.state().configured) throw new Error("Account VitaFacile non configurato in questa copia dell'app.");
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email)) throw new Error("Inserisci un indirizzo email valido.");
+      if (!data.password) throw new Error("Inserisci la password dell'account.");
+      if (mode === "signup") {
+        if (data.password.length < 8) throw new Error("La password dell'account deve avere almeno 8 caratteri.");
+        if (data.password !== val("accPassword2")) throw new Error("Le due password dell'account non coincidono.");
+        if (data.passphrase.length < minLen) throw new Error("Scegli una passphrase dell'archivio di almeno " + minLen + " caratteri.");
+        if (!sec.archive && data.passphrase !== val("accPassphrase2")) throw new Error("Le due passphrase dell'archivio non coincidono.");
+      } else {
+        if (data.passphrase.length < minLen) throw new Error("Inserisci la passphrase dell'archivio (minimo " + minLen + " caratteri).");
+      }
+    } catch (e) {
+      setAccountErr(e && e.message ? e.message : "Controlla i dati inseriti.");
+      return false;
+    }
+    setAccountErr("");
+    accountBusy(true, mode === "signup" ? "Creazione account…" : "Accesso…");
+    var work = mode === "signup"
+      ? VF.cloudSync.accountSignUp(data).then(function (res) { return finishSignupSuccess(res, data, from); })
+      : VF.cloudSync.accountLogin({ email: data.email, password: data.password, passphrase: data.passphrase, autoLock: data.autoLock, replaceLocal: false })
+          .then(function (res) { return finishLoginSuccess(res, data, from); });
+    Promise.resolve(work).then(function () {
+      accountBusy(false);
+    }).catch(function (err) {
+      accountBusy(false);
+      if (err && err.code === "LOCAL_DATA_EXISTS") {
+        pendingLogin = { data: data, from: from };
+        UI.confirmModal("Su questo dispositivo sono già presenti dati o un archivio locale diverso. Accedendo con il tuo account verranno sostituiti dai dati cifrati salvati nel tuo account. L'operazione non è annullabile: se ti servono, esporta prima un backup locale.", function () {
+          UI.closeModal();
+          var p = pendingLogin;
+          pendingLogin = null;
+          if (!p) return;
+          setAccountErr("");
+          accountBusy(true, "Sostituzione in corso…");
+          VF.cloudSync.accountLogin({ email: p.data.email, password: p.data.password, passphrase: p.data.passphrase, autoLock: p.data.autoLock, replaceLocal: true })
+            .then(function (res) { return finishLoginSuccess(res, p.data, p.from); })
+            .then(function () { accountBusy(false); })
+            .catch(function (e2) { accountBusy(false); setAccountErr(e2 && e2.message ? e2.message : "Accesso non riuscito."); });
+        }, "Sostituisci e accedi");
+        return;
+      }
+      setAccountErr(err && err.message ? err.message : "Operazione non riuscita.");
+    });
+    return false;
+  };
+  function showAccountConfirmModal(email) {
+    var body = '<div class="modal-body">' +
+      '<p class="confirm-text"><strong>Account creato.</strong> Abbiamo inviato un\'email di conferma a <strong>' + U.esc(email || "") + '</strong>. Apri il link nell\'email, poi accedi nell\'app con lo stesso account: l\'archivio cifrato creato qui verrà caricato automaticamente e sarà disponibile anche su telefono e PC.</p>' +
+      '<p class="small mut">Fino alla conferma puoi continuare a usare VitaFacile su questo dispositivo: i dati restano cifrati localmente. Se non trovi l\'email, controlla anche la posta indesiderata.</p>' +
+      '</div><div class="modal-foot"><button type="button" class="btn btn-primary" onclick="VF.closeModal()">Ho capito</button></div>';
+    UI.openModal("Conferma la tua email", "Ultimo passaggio per attivare l'account", body, "", {});
+  }
+  function afterAccountProfile(from) {
+    if (from === "profile" && typeof VF.openProfile === "function") {
+      try { VF.openProfile(); } catch (e) {}
+    }
+  }
+  async function finishSignupSuccess(res, data, from) {
+    removeAccountScreen();
+    if (from === "lock") {
+      try { if (VF.security && VF.security.resumeWithPassphrase) await VF.security.resumeWithPassphrase(data.passphrase); } catch (e) {}
+    } else if (started) {
+      try { if (VF.views && VF.views.render) VF.views.render(); } catch (e) {}
+      try { VF.refreshCloudBox(); } catch (e) {}
+    } else {
+      startApp();
+    }
+    if (res && res.syncError) UI.toast("Account creato, sincronizzazione in sospeso: " + res.syncError, "err");
+    else if (res && res.signedIn) UI.toast("Account creato: archivio cifrato e sincronizzazione attivi.");
+    var after = function () {
+      if (res && res.needsConfirmation) { showAccountConfirmModal(data.email); return; }
+      afterAccountProfile(from);
+    };
+    if (res && res.recoveryKey && VF.security && VF.security.showRecoveryKey) VF.security.showRecoveryKey(res.recoveryKey, after);
+    else after();
+  }
+  async function finishLoginSuccess(res, data, from) {
+    removeAccountScreen();
+    if (from === "lock") {
+      if (res && res.restored) {
+        try { if (VF.security && VF.security.resumeAfterRestore) VF.security.resumeAfterRestore(); } catch (e) {}
+      } else {
+        try {
+          if (VF.security && VF.security.resumeWithPassphrase) await VF.security.resumeWithPassphrase(data.passphrase);
+          else if (VF.security && VF.security.resumeAfterRestore) VF.security.resumeAfterRestore();
+        } catch (e) {
+          UI.toast(e && e.message ? e.message : "Sblocco non riuscito.", "err");
+          return;
         }
-        return true;
       }
-    });
+    } else if (started) {
+      try { if (VF.views && VF.views.reloadGarage) VF.views.reloadGarage(); } catch (e) {}
+      try { if (VF.views && VF.views.render) VF.views.render(); } catch (e) {}
+      try { VF.refreshCloudBox(); } catch (e) {}
+    } else {
+      startApp();
+    }
+    if (res && res.syncError) UI.toast("Accesso riuscito, sincronizzazione in sospeso: " + res.syncError, "err");
+    else if (res && res.restored) UI.toast("Accesso eseguito: archivio ripristinato dal tuo account.");
+    else if (res && res.uploaded) UI.toast("Accesso eseguito: archivio caricato nel tuo account.");
+    else UI.toast("Accesso eseguito: sincronizzazione attiva.");
+    var afterRecovery = function () { afterAccountProfile(from); };
+    if (res && res.recoveryKey && VF.security && VF.security.showRecoveryKey) VF.security.showRecoveryKey(res.recoveryKey, afterRecovery);
+    else afterRecovery();
+  }
+  VF.cloudOpenAccount = function (opts) {
+    opts = opts || {};
+    if (!VF.cloudSync) return;
+    if (!VF.cloudSync.state().configured) { UI.toast("Account VitaFacile non configurato.", "err"); return; }
+    openAccountScreen(opts.fromLock ? "lock" : "profile", opts.mode || (opts.fromLock ? "login" : "login"));
   };
+  VF.cloudOpenRegister = function () { VF.cloudOpenAccount({ mode: "signup" }); };
+  VF.cloudOpenRestore = function () { VF.cloudOpenAccount({ mode: "login" }); };
 
   function openProfile() {
     if (!VF.db()) { openRecovery(new Error("L'archivio non è disponibile. Sblocca l'app o importa un backup.")); return; }
@@ -412,7 +589,7 @@
       ? '<div class="storage-box"><div class="storage-row"><strong>Archivio cifrato</strong><span class="pill pill-ok">AES-256-GCM</span>' + (sec.recovery ? '<span class="pill pill-ok">Recupero attivo</span>' : '<span class="pill pill-warn">Senza chiave di recupero</span>') + '</div><div class="small mut">Schede, documenti, buste paga, allegati e dati del Garage sono cifrati sul dispositivo con una chiave dati (DEK) protetta dalla passphrase (KEK). La chiave resta solo in memoria mentre l\'app è sbloccata e viene eliminata al blocco o alla chiusura. La chiave di recupero permette di riaprire l\'archivio se dimentichi la passphrase.</div></div>'
       : '<div class="storage-box warn"><div class="storage-row"><strong>Archivio non cifrato</strong><span class="pill pill-warn">Da proteggere</span></div><div class="small mut">I dati sono leggibili da chi accede al profilo del browser o ai file del dispositivo. Attiva la cifratura per proteggere schede, documenti e allegati.</div><div class="settings-actions" style="margin:8px 0 0"><button type="button" class="btn btn-primary btn-sm" onclick="VF.security.openSetPin()">' + UI.ico("lock") + ' Cifra archivio</button></div></div>';
     var body = '<form id="profileForm" onsubmit="return VF.saveProfile(event)"><div class="modal-body">' +
-      '<div class="profile-head"><span class="profile-avatar">' + U.esc((p.nome || "V").charAt(0).toUpperCase()) + '</span><div><h3>' + U.esc(p.nome || "Profilo") + '</h3><p class="mut small">I dati sono cifrati sul dispositivo; la sync cloud è opzionale e cifrata end-to-end.</p></div></div>' +
+      '<div class="profile-head"><span class="profile-avatar">' + U.esc((p.nome || "V").charAt(0).toUpperCase()) + '</span><div><h3>' + U.esc(p.nome || "Profilo") + '</h3><p class="mut small">I dati sono cifrati sul dispositivo; con l\'account VitaFacile si sincronizzano cifrati tra telefono e PC.</p></div></div>' +
       '<div class="form-grid"><div class="field full"><label for="profNome">Nome</label><input class="input" id="profNome" value="' + U.esc(p.nome || "") + '" placeholder="Il tuo nome"></div>' +
       '<div class="field full"><label for="profEmail">Email (facoltativa)</label><input class="input" id="profEmail" type="email" value="' + U.esc(p.email || "") + '" placeholder="nome@esempio.it"></div></div>' +
       '<div class="section-label">Sicurezza e cifratura</div>' +
@@ -420,7 +597,7 @@
       '<div class="settings-row"><div><strong>' + (sec.enabled ? (sec.archive ? "Passphrase attiva" : "PIN attivo") + " · blocco dopo " + U.esc(String(sec.autoLockMin)) + " min" : "PIN non impostato") + '</strong><span class="small mut">' +
         (sec.enabled ? "Passphrase richiesta all'avvio, dopo inattività o quando l'app resta in background. Al blocco la chiave di cifratura viene eliminata dalla memoria; i tentativi falliti sono rallentati anche dopo un ricaricamento." : "Imposta una passphrase (min 8 caratteri) per bloccare l'app e cifrare l'archivio su questo dispositivo.") + '</span></div>' +
         '<div class="settings-actions" style="margin:0">' + secBtns + '</div></div>' +
-      '<div class="section-label">Sync cloud cifrata</div>' +
+      '<div class="section-label">Account VitaFacile</div>' +
       '<div class="storage-box" id="profileCloud">' + cloudBoxHTML() + '</div>' +
       '<div class="section-label">Dati e backup</div>' +
       '<div class="settings-actions"><button type="button" class="btn btn-ghost" onclick="VF.exportBackup()">' + UI.ico("download") + ' Esporta backup</button><button type="button" class="btn btn-ghost" onclick="VF.pickBackup()">' + UI.ico("upload") + ' Importa backup</button><button type="button" class="btn btn-ghost" onclick="VF.resetDemo()">' + UI.ico("refresh") + ' Ripristina demo</button><button type="button" class="btn btn-danger" onclick="VF.openClearData()">' + UI.ico("trash") + ' Svuota dati</button></div>' +
@@ -720,7 +897,13 @@
     }
   }
   function startApp() {
-    if (started && VF.db()) { try { V.render(); } catch (e) {} return; }
+    if (started && VF.db()) {
+      try { initGarage(); renderNav(); } catch (e) {}
+      try { V.render(); } catch (e) {}
+      try { requestGarage(); } catch (e) {}
+      try { if (VF.cloudSync && VF.cloudSync.markReady) VF.cloudSync.markReady(); } catch (e) {}
+      return;
+    }
     started = true;
     bindShell();
     var go = function () {
@@ -744,12 +927,12 @@
   }
   function openRecovery(err) {
     var msg = err && err.message ? err.message : "Impossibile aprire l'archivio locale.";
-    var canCloud = !!(VF.cloudSync && VF.cloudSync.state().configured && (!VF.security || !VF.security.isEnabled()));
+    var canCloud = !!(VF.cloudSync && VF.cloudSync.state().configured);
     var body = '<div class="modal-body">' +
       '<p class="confirm-text">' + U.esc(msg) + '</p>' +
-      '<p class="small mut">Se hai un backup <strong>.vfbackup</strong> o JSON puoi reimportarlo. Se hai dimenticato la passphrase di sblocco, torna alla schermata di blocco e usa la <strong>chiave di recupero</strong> salvata; se hai perso anche quella, serve la password del backup (non recuperabile).' + (canCloud ? ' Se avevi attivato la <strong>sync cloud cifrata</strong>, puoi recuperare l\'archivio dal cloud con email, password e passphrase.' : '') + '</p>' +
+      '<p class="small mut">Se hai un backup <strong>.vfbackup</strong> o JSON puoi reimportarlo. Se hai dimenticato la passphrase di sblocco, torna alla schermata di blocco e usa la <strong>chiave di recupero</strong> salvata; se hai perso anche quella, serve la password del backup (non recuperabile).' + (canCloud ? ' Se avevi creato l\'<strong>account VitaFacile</strong>, puoi accedere con email, password e passphrase: l\'archivio cifrato verrà ripristinato dal tuo account (sui dati locali già presenti ti verrà chiesta conferma prima di sostituirli).' : '') + '</p>' +
       '<div class="settings-actions"><button type="button" class="btn btn-primary" onclick="VF.closeModal();VF.pickBackup()">' + UI.ico("upload") + ' Importa backup</button>' +
-      (canCloud ? '<button type="button" class="btn btn-ghost" onclick="VF.closeModal();VF.cloudOpenRestore()">' + UI.ico("download") + ' Recupera dal cloud</button>' : '') +
+      (canCloud ? '<button type="button" class="btn btn-ghost" onclick="VF.closeModal();VF.cloudOpenAccount({mode:\'login\'})">' + UI.ico("download") + ' Accedi al tuo account</button>' : '') +
       '<button type="button" class="btn btn-danger" onclick="VF.closeModal();VF.hardReset()">' + UI.ico("trash") + ' Svuota dati e riparti</button></div>' +
       '<input type="file" id="backupFile" accept="application/json,.json,.vfbackup" hidden onchange="VF.importBackupFile(this)">' +
       '</div><div class="modal-foot"><button type="button" class="btn btn-ghost" onclick="location.reload()">Ricarica</button></div>';
@@ -771,10 +954,21 @@
         if (typeof VF.refreshCloudBox === "function") VF.refreshCloudBox();
       });
     }
+    var authRes = null;
+    try { if (VF.cloudSync && VF.cloudSync.consumeAuthRedirect) authRes = VF.cloudSync.consumeAuthRedirect(); } catch (e) {}
     if (VF.security) {
       VF.security.init();
       VF.security.onUnlock(startApp);
-      if (VF.security.isLocked()) return;
+      if (VF.security.isLocked()) {
+        if (authRes && authRes.ok === false) UI.toast("Conferma accesso non riuscita: " + authRes.error, "err");
+        return;
+      }
+    }
+    if (authRes && authRes.ok === false) UI.toast("Conferma accesso non riuscita: " + authRes.error, "err");
+    if (isFreshDevice()) {
+      openAccountScreen("gate", "welcome");
+      if (authRes && authRes.ok) UI.toast("Email confermata: accedi con il tuo account per scaricare i dati cifrati.");
+      return;
     }
     startApp();
   }

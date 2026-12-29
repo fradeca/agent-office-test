@@ -11,8 +11,8 @@
     {
       id: "welcome", icon: "spark", kicker: "Benvenuto", centered: true,
       title: "Benvenuto in VitaFacile",
-      text: "La tua vita quotidiana in un'unica app: documenti, scadenze, finanze, casa, salute, famiglia, acquisti e garage. I dati sono cifrati sul dispositivo; la sync cloud è opzionale e sempre cifrata end-to-end.",
-      bullets: ["Nessun account obbligatorio per iniziare", "Funziona anche offline come app installabile", "Puoi rivedere questo tour quando vuoi"]
+      text: "La tua vita quotidiana in un'unica app: documenti, scadenze, finanze, casa, salute, famiglia, acquisti e garage. I dati sono cifrati sul dispositivo; con l'account VitaFacile l'archivio cifrato si sincronizza automaticamente tra telefono e PC.",
+      bullets: ["Account unico su telefono e PC, oppure continua senza account", "Funziona anche offline come app installabile", "Puoi rivedere questo tour quando vuoi"]
     },
     {
       id: "dashboard", icon: "grid", kicker: "Panoramica",
@@ -48,8 +48,8 @@
     {
       id: "profilo", icon: "shield", kicker: "Sicurezza e backup", sidebar: true, pad: 5, sheetTop: true,
       target: ".sidebar-profile", placement: "right",
-      title: "Profilo, backup e cifratura",
-      text: "Da qui imposti la passphrase per cifrare l'archivio (AES-256), esporti il backup <strong>.vfbackup</strong> e gestisci la chiave di recupero. Conserva backup e chiave fuori dal dispositivo: senza, i dati non sono recuperabili."
+      title: "Profilo, account, backup e cifratura",
+      text: "Da qui gestisci l'<strong>account VitaFacile</strong> (stesso account su telefono e PC con sync cifrata automatica), imposti la passphrase per cifrare l'archivio (AES-256), esporti il backup <strong>.vfbackup</strong> e gestisci la chiave di recupero. Conserva backup e chiave fuori dal dispositivo: senza, i dati non sono recuperabili."
     },
     {
       id: "fine", icon: "check", kicker: "Tutto pronto", centered: true,

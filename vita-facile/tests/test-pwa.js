@@ -120,7 +120,7 @@ vm.runInContext(swCode, ctx, { filename: "sw.js" });
   });
   const navRes = await responded;
   assert((await navRes.text()).includes("nuova"), "navigazione online usa la rete");
-  const navCache = cacheStore.get("vitafacile-v19") || Array.from(cacheStore.values()).find((m) => m.has("index.html"));
+  const navCache = cacheStore.get("vitafacile-v20") || Array.from(cacheStore.values()).find((m) => m.has("index.html"));
   assert(navCache && navCache.has("index.html"), "navigazione online aggiorna la cache");
 
   // 4. Navigazione offline: fallback alla cache e a index.html

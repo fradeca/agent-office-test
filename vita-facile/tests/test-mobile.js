@@ -52,7 +52,7 @@ assert(/-webkit-text-size-adjust:100%/.test(css), "testo non gonfiato in landsca
 assert(/\.input,select\.input,textarea\.input\{font-size:16px;min-height:44px\}/.test(css), "input a 16px su mobile evitano lo zoom automatico iOS");
 
 // 7. La correzione CSS arriva alle PWA già installate: cache service worker aggiornata
-assert(/var CACHE = "vitafacile-v19"/.test(sw), "cache service worker incrementata per distribuire le novità");
+assert(/var CACHE = "vitafacile-v20"/.test(sw), "cache service worker incrementata per distribuire le novità");
 assert(sw.includes('"styles.css"') && sw.includes('"index.html"'), "CSS e HTML restano nella cache offline");
 
-console.log("OK mobile: safe-area notch/status bar, topbar e modali, lock screen, tour, 100dvh e busta cache PWA v19");
+console.log("OK mobile: safe-area notch/status bar, topbar e modali, lock screen, tour, 100dvh e busta cache PWA v20");
