@@ -40,7 +40,7 @@ assert(html.indexOf("js/cloud-config.js") < html.indexOf("js/cloud-sync.js"), "c
 assert(html.indexOf("js/cloud-sync.js") < html.indexOf("js/sync.js"), "cloud-sync prima di sync.js");
 assert(html.indexOf("js/cloud-sync.js") < html.indexOf("js/app.js"), "cloud-sync prima di app.js");
 assert(sw.includes('"js/cloud-config.js"') && sw.includes('"js/cloud-sync.js"'), "asset cloud in ASSETS del service worker");
-assert(/CACHE = "vitafacile-v19"/.test(sw), "cache service worker aggiornata a v19");
+assert(/CACHE = "vitafacile-v20"/.test(sw), "cache service worker aggiornata a v20");
 const cfgKeyMatch = /key\s*:\s*"([^"]+)"/.exec(cfgSrc);
 const cfgUrlMatch = /url\s*:\s*"([^"]+)"/.exec(cfgSrc);
 assert(!!cfgKeyMatch && !/service_role|sb_secret_/i.test(cfgKeyMatch[1]), "nessuna chiave segreta in cloud-config.js");
@@ -61,7 +61,10 @@ assert(!/eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}/.test(syncSrc), "cloud-sync n
 assert(/onLocalSave\(\)/.test(storeSrc) && /cloudSnapshot/.test(storeSrc) && /cloudSavedAt/.test(storeSrc), "store aggancia onLocalSave e cloudSnapshot");
 assert(/rememberCloudMaterial|setMaterial/.test(secSrc) && /setupRecoveredVault/.test(secSrc), "security aggancia materiale cloud e setupRecoveredVault");
 assert(/listMeta|exportPlain|importPlain|removeRecord/.test(attSrc), "attachments espone API sync");
-assert(/VF\.cloudSync/.test(appSrc) && /cloudOpenAccount/.test(appSrc) && /cloudOpenRestore/.test(appSrc), "app integra UI sync e ripristino");
+assert(/VF\.cloudSync/.test(appSrc) && /cloudOpenAccount/.test(appSrc) && /Account VitaFacile/.test(appSrc), "app integra account unificato e sync");
+assert(/accountSignUp:\s*accountSignUp/.test(syncSrc) && /accountLogin:\s*accountLogin/.test(syncSrc) && /consumeAuthRedirect:\s*consumeAuthRedirect/.test(syncSrc), "cloud-sync esporta le API account unificato");
+assert(/isFreshDevice/.test(appSrc) && /Account VitaFacile/.test(appSrc) && /LOCAL_DATA_EXISTS/.test(appSrc), "app gestisce gate primo avvio e conferma sostituzione dati locali");
+assert(/visibilitychange/.test(syncSrc) && /addEventListener\("focus"/.test(syncSrc) && /addEventListener\("pageshow"/.test(syncSrc), "cloud-sync sincronizza al ritorno in primo piano");
 assert(/\.pill-soon/.test(cssSrc) && /\.storage-box/.test(cssSrc), "stili UI coerenti disponibili");
 
 /* ---------- 2. Ambiente browser simulato e backend Supabase mock ---------- */
@@ -275,6 +278,18 @@ let local = null;
 let attachments = new Map();
 let securityEnabled = false;
 let recoveredCalls = [];
+let secPin = null;
+let secDek = null;
+const netEvents = { window: {}, document: {} };
+global.addEventListener = function (ev, fn) { (netEvents.window[ev] = netEvents.window[ev] || []).push(fn); };
+global.document = {
+  visibilityState: "visible",
+  addEventListener: function (ev, fn) { (netEvents.document[ev] = netEvents.document[ev] || []).push(fn); }
+};
+function fireNet(ev, target) {
+  const list = (netEvents[target || "window"][ev] || []).slice();
+  list.forEach((fn) => { try { fn({ type: ev }); } catch (e) {} });
+}
 
 function attMeta(r) {
   return {
@@ -298,8 +313,17 @@ function installDevice(initial) {
     });
   });
   securityEnabled = false;
+  secPin = null;
+  secDek = null;
   recoveredCalls = [];
   global.VF.store = {
+    LS_KEY: "vitaFacile.v1",
+    LS_ENC: "vitaFacile.archive.v1",
+    GARAGE_KEY: "garageManagerPro.v1",
+    get: function () { return local.data; },
+    boot: async function () { return local.data; },
+    forget: function () { return true; },
+    clearSnapshots: async function () { return true; },
     cloudSnapshot: function () {
       return { data: clone(local.data), garage: local.garage ? clone(local.garage) : null, savedAt: local.savedAt };
     },
@@ -335,14 +359,42 @@ function installDevice(initial) {
     MIN_LEN: 8,
     isEnabled: function () { return securityEnabled; },
     isLocked: function () { return false; },
-    setupRecoveredVault: async function (dekRaw, pin, autoLock) {
+    info: function () { return { enabled: securityEnabled, archive: securityEnabled, version: securityEnabled ? 3 : 0 }; },
+    enable: async function (pin, confirmPin, autoLock) {
+      if (securityEnabled) throw new Error("La protezione è già attiva.");
+      if (pin !== confirmPin) throw new Error("Le due passphrase non coincidono.");
       securityEnabled = true;
-      recoveredCalls.push({ dek: Array.from(dekRaw), pin: pin, autoLock: autoLock });
+      secPin = pin;
+      secDek = Array.from(C.random(32));
+      localStorage.setItem("vitaFacile.security.v1", JSON.stringify({ version: 3, fake: true }));
+      localStorage.removeItem("vitaFacile.v1");
+      localStorage.setItem("vitaFacile.archive.v1", "enc-archive-v3");
+      localStorage.removeItem("garageManagerPro.v1");
+      global.VF.cloudSync.setMaterial(new Uint8Array(secDek), pin);
+      return { recoveryKey: "AAAA-BBBB-CCCC-DDDD-EEEE-FFFF-0000-1111" };
+    },
+    verifyPassphrase: async function (pin) {
+      if (!securityEnabled || String(pin) !== secPin || !secDek) return { ok: false, dekRaw: null };
+      return { ok: true, dekRaw: new Uint8Array(secDek) };
+    },
+    setupRecoveredVault: async function (dekRaw, pin, autoLock, opts) {
+      opts = opts || {};
+      if (securityEnabled && !opts.replace) throw new Error("Su questo dispositivo è già attivo un archivio locale.");
+      securityEnabled = true;
+      secPin = pin;
+      secDek = Array.from(dekRaw);
+      recoveredCalls.push({ dek: Array.from(dekRaw), pin: pin, autoLock: autoLock, replace: !!opts.replace });
+      localStorage.setItem("vitaFacile.security.v1", JSON.stringify({ version: 3, fake: true }));
+      localStorage.removeItem("vitaFacile.v1");
+      localStorage.setItem("vitaFacile.archive.v1", "enc-archive-v3");
+      if (opts.replace) localStorage.removeItem("garageManagerPro.v1");
       global.VF.cloudSync.setMaterial(dekRaw, pin);
       return { recoveryKey: "AAAA-BBBB-CCCC-DDDD-EEEE-FFFF-0000-1111" };
     },
     reset: function () {
       securityEnabled = false;
+      secPin = null;
+      secDek = null;
       if (global.VF.cloudSync) { global.VF.cloudSync.clearMaterial(); global.VF.cloudSync.resetLocal(); }
     }
   };
@@ -752,7 +804,195 @@ async function waitForAutoSync(timeoutMs) {
     assert(typeof row.iv === "string" && row.iv.length >= 12, "IV presente");
   });
 
-  console.log("OK sync cloud cifrata: envelope PBKDF2, cifratura client-side, RLS/schema, rev/conflitti, allegati, ripristino, refresh sessione, chiave segreta rifiutata");
+  /* ---------- 20. Account unificato: registrazione, accesso e ripristino multi-dispositivo ---------- */
+  const demoInitial = {
+    data: { profile: { nome: "Demo" }, documents: [{ id: "demo", title: "DEMO_LOCALE" }] },
+    garage: { vehicles: [{ id: "v1", note: "GARAGE_DEMO" }] },
+    savedAt: "2025-01-01T00:00:00.000Z",
+    attachments: []
+  };
+  async function freshDevice(initial, plain) {
+    CS.clearMaterial();
+    try { await CS.signOut({ localOnly: true }); } catch (e) {}
+    CS.resetLocal();
+    lsMap.clear();
+    installDevice(initial);
+    if (plain) {
+      localStorage.setItem("vitaFacile.v1", JSON.stringify({ demo: true }));
+      localStorage.setItem("garageManagerPro.v1", JSON.stringify({ demo: true }));
+    }
+    CS.markReady();
+  }
+
+  // 20a. Registrazione con conferma email attiva: archivio locale cifrato creato,
+  // nessun upload finché non si conferma; al primo accesso l'archivio locale viene caricato.
+  const emailConfirm = "conferma.account@example.test";
+  const pwConfirm = "PasswordConferma-1";
+  const passConfirm = "passphrase-conferma-1";
+  await freshDevice(demoInitial, true);
+  backend.confirmEmail = true;
+  const cu = await CS.accountSignUp({ email: emailConfirm, password: pwConfirm, passphrase: passConfirm, autoLock: 15 });
+  assert(cu.ok && cu.needsConfirmation === true && cu.signedIn === false && !!cu.recoveryKey, "registrazione in attesa di conferma restituisce recovery key");
+  assert(securityEnabled && localStorage.getItem("vitaFacile.v1") === null && localStorage.getItem("vitaFacile.archive.v1") !== null && localStorage.getItem("vitaFacile.security.v1") !== null, "archivio locale cifrato creato anche in attesa di conferma email");
+  assert(!CS.state().signedIn && !backend.vaults.has(backend.users.get(emailConfirm).id), "nessun upload prima della conferma email");
+  assert(JSON.stringify(local.data).includes("DEMO_LOCALE"), "dati locali conservati nell'archivio cifrato");
+  backend.confirmEmail = false;
+  const cuLogin = await CS.accountLogin({ email: emailConfirm, password: pwConfirm, passphrase: passConfirm, autoLock: 15 });
+  CS.setAutoSync(false);
+  assert(cuLogin.ok && cuLogin.uploaded === true && cuLogin.signedIn === true && cuLogin.restored === false, "dopo la conferma l'accesso carica l'archivio locale nel vault");
+  const uidConfirm = CS.state().userId;
+  assert(backend.vaults.has(uidConfirm), "vault creato al primo accesso confermato");
+  const confirmRows = itemRows().filter((r) => r.user_id === uidConfirm);
+  assert(confirmRows.some((r) => r.kind === "archive") && confirmRows.some((r) => r.kind === "garage"), "archivio e Garage caricati cifrati per l'account confermato");
+  assert(!JSON.stringify(confirmRows).includes("DEMO_LOCALE") && !JSON.stringify(confirmRows).includes("GARAGE_DEMO"), "contenuti caricati solo cifrati dopo la conferma");
+  const cuPass = await VF.security.verifyPassphrase(passConfirm);
+  assert(cuPass.ok && cuPass.dekRaw && cuPass.dekRaw.length === 32, "passphrase verificabile sull'archivio locale dopo la registrazione");
+
+  // 20b. Telefono: registrazione con dati locali in chiaro, cifratura e upload automatico;
+  // creazione documento + allegato sul telefono; PC pulito: accesso e ripristino automatico.
+  const emailPhone = "telefono.pc@example.test";
+  const pwPhone = "PasswordTelefono-1";
+  const passPhone = "passphrase-telefono-1";
+  await freshDevice(demoInitial, true);
+  global.location = { protocol: "https:", origin: "https://fradeca.github.io", pathname: "/agent-office-test/vita-facile/index.html", search: "", hash: "" };
+  const suPhone = await CS.accountSignUp({ email: emailPhone, password: pwPhone, passphrase: passPhone, autoLock: 15 });
+  delete global.location;
+  CS.setAutoSync(false);
+  assert(suPhone.ok && suPhone.signedIn === true && suPhone.needsConfirmation === false && !!suPhone.recoveryKey, "registrazione telefono crea account e archivio cifrato");
+  const phoneSignupReq = backend.requests.slice().reverse().find((r) => r.path === "/auth/v1/signup");
+  assert(phoneSignupReq && /redirect_to=/.test(phoneSignupReq.search) && decodeURIComponent(phoneSignupReq.search).indexOf("agent-office-test/vita-facile") >= 0, "registrazione invia redirect_to alla PWA");
+  const uidPhone = CS.state().userId;
+  const phoneDek = (await VF.security.verifyPassphrase(passPhone)).dekRaw;
+  assert(securityEnabled && localStorage.getItem("vitaFacile.v1") === null && backend.vaults.has(uidPhone), "telefono: archivio cifrato e vault creati automaticamente");
+  local.data.documents.push({ id: "doc-telefono", title: "CREATO_SUL_TELEFONO" });
+  attachments.set("att-phone", {
+    id: "att-phone", fileName: "foto-telefono.pdf", fileType: "application/pdf",
+    createdAt: "2026-07-01T00:00:00.000Z", iv: "iv-att-phone",
+    bytes: Array.from(Buffer.from("ALLEGATO_TELEFONO_SEGRETO", "utf8"))
+  });
+  local.savedAt = "2026-07-01T10:00:00.000Z";
+  await CS.syncNow();
+  assert(itemRows().some((r) => r.user_id === uidPhone && r.kind === "attachment" && r.item_id === "att-phone"), "allegato del telefono caricato cifrato");
+
+  await freshDevice({ data: {}, garage: null, savedAt: "2025-01-01T00:00:00.000Z", attachments: [] }, false);
+  assert(localStorage.getItem("vitaFacile.v1") === null && localStorage.getItem("vitaFacile.archive.v1") === null, "PC simulato senza dati locali");
+  const writesBeforePcRestore = countWrites();
+  const loginPc = await CS.accountLogin({ email: emailPhone, password: pwPhone, passphrase: passPhone, autoLock: 15 });
+  CS.setAutoSync(false);
+  assert(loginPc.ok && loginPc.restored === true && loginPc.uploaded === false && !!loginPc.recoveryKey, "accesso su PC pulito ripristina automaticamente l'archivio");
+  assert(recoveredCalls.length === 1 && recoveredCalls[0].pin === passPhone && recoveredCalls[0].autoLock === 15, "ripristino su PC applica passphrase e blocco automatico");
+  assert(Buffer.from(recoveredCalls[0].dek).toString("hex") === Buffer.from(phoneDek).toString("hex"), "PC riusa la stessa DEK del telefono");
+  assert(local.data.documents.some((d) => d.title === "CREATO_SUL_TELEFONO" && d.id === "doc-telefono"), "documento creato sul telefono presente sul PC");
+  assert(local.garage && local.garage.vehicles[0].note === "GARAGE_DEMO", "Garage ripristinato sul PC");
+  assert(attachments.has("att-phone") && Buffer.from(attachments.get("att-phone").bytes).toString("utf8") === "ALLEGATO_TELEFONO_SEGRETO", "allegato ripristinato sul PC");
+  assert(CS.state().signedIn && CS.state().userId === uidPhone && CS.state().email === emailPhone, "PC connesso allo stesso account del telefono");
+  await sleep(260);
+  assert(countWrites() === writesBeforePcRestore, "ripristino sul PC non riscrive dati già allineati");
+
+  // Accesso successivo sullo stesso dispositivo/DEK: sincronizza senza sostituire nulla
+  const callsBeforeSame = recoveredCalls.length;
+  const sameLogin = await CS.accountLogin({ email: emailPhone, password: pwPhone, passphrase: passPhone, autoLock: 15 });
+  CS.setAutoSync(false);
+  assert(sameLogin.ok && sameLogin.signedIn === true && sameLogin.restored === false && sameLogin.uploaded === false, "accesso su dispositivo con stessa DEK sincronizza senza sostituire");
+  assert(recoveredCalls.length === callsBeforeSame, "setupRecoveredVault non richiamato quando la DEK locale coincide");
+
+  // 20c. Dispositivo con dati locali in chiaro diversi: serve conferma esplicita
+  await freshDevice({ data: { documents: [{ id: "altro", title: "DATI_LOCALI_DIVERSI" }] }, garage: null, savedAt: "2025-01-01T00:00:00.000Z", attachments: [] }, true);
+  const plainConflict = await rejects(CS.accountLogin({ email: emailPhone, password: pwPhone, passphrase: passPhone, autoLock: 15 }), "accesso con dati locali diversi richiede conferma", /già presenti dati/);
+  assert(plainConflict.code === "LOCAL_DATA_EXISTS", "codice LOCAL_DATA_EXISTS per dati locali diversi");
+  assert(local.data.documents[0].title === "DATI_LOCALI_DIVERSI" && !CS.state().signedIn && recoveredCalls.length === 0, "nessuna sostituzione senza conferma esplicita");
+  const replacedPlain = await CS.accountLogin({ email: emailPhone, password: pwPhone, passphrase: passPhone, autoLock: 15, replaceLocal: true });
+  CS.setAutoSync(false);
+  assert(replacedPlain.ok && replacedPlain.restored === true, "conferma esplicita: ripristino dal cloud eseguito");
+  assert(local.data.documents.some((d) => d.title === "CREATO_SUL_TELEFONO") && !local.data.documents.some((d) => d.id === "altro"), "dati locali diversi sostituiti con quelli dell'account");
+  assert(localStorage.getItem("vitaFacile.v1") === null && localStorage.getItem("vitaFacile.archive.v1") !== null, "archivio locale sostituito e cifrato");
+
+  // 20d. Dispositivo con archivio cifrato locale diverso (altra passphrase/DEK): conferma esplicita
+  await freshDevice({ data: { documents: [{ id: "archivio-locale", title: "ARCHIVIO_LOCALE_DIVERSO" }] }, garage: null, savedAt: "2025-01-01T00:00:00.000Z", attachments: [] }, false);
+  await VF.security.enable("altra-passphrase-1", "altra-passphrase-1", 5);
+  CS.setAutoSync(false);
+  const archConflict = await rejects(CS.accountLogin({ email: emailPhone, password: pwPhone, passphrase: passPhone, autoLock: 15 }), "archivio locale diverso richiede conferma", /già presenti dati/);
+  assert(archConflict.code === "LOCAL_DATA_EXISTS", "archivio locale diverso segnalato come LOCAL_DATA_EXISTS");
+  assert(local.data.documents[0].title === "ARCHIVIO_LOCALE_DIVERSO" && recoveredCalls.length === 0, "archivio locale diverso intatto senza conferma");
+  const replacedArch = await CS.accountLogin({ email: emailPhone, password: pwPhone, passphrase: passPhone, autoLock: 15, replaceLocal: true });
+  CS.setAutoSync(false);
+  assert(replacedArch.ok && replacedArch.restored === true && !!replacedArch.recoveryKey, "conferma sostituisce anche l'archivio locale diverso");
+  assert(local.data.documents.some((d) => d.title === "CREATO_SUL_TELEFONO") && !local.data.documents.some((d) => d.id === "archivio-locale"), "contenuto dell'account ripristinato al posto dell'archivio diverso");
+  assert(recoveredCalls.length === 1 && recoveredCalls[0].replace === true, "setupRecoveredVault riceve replace esplicito");
+
+  // 20e. Account esistente senza vault + dati locali in chiaro: cifra e carica l'archivio esistente
+  const emailPlain = "solo.locale@example.test";
+  const pwPlain = "PasswordLocale-1";
+  const passPlain = "passphrase-locale-1";
+  const userPlain = backend.createUser(emailPlain, pwPlain);
+  await freshDevice(demoInitial, true);
+  const plainLogin = await CS.accountLogin({ email: emailPlain, password: pwPlain, passphrase: passPlain, autoLock: 10 });
+  CS.setAutoSync(false);
+  assert(plainLogin.ok && plainLogin.uploaded === true && plainLogin.restored === false && !!plainLogin.recoveryKey, "account senza vault: l'archivio locale in chiaro viene cifrato e caricato");
+  assert(securityEnabled && localStorage.getItem("vitaFacile.v1") === null && backend.vaults.has(userPlain.id), "vault creato dal dispositivo con dati locali");
+  assert(itemRows().some((r) => r.user_id === userPlain.id && r.kind === "archive"), "archivio caricato nel nuovo account");
+  const plainRowsJson = JSON.stringify(itemRows().filter((r) => r.user_id === userPlain.id));
+  assert(!plainRowsJson.includes("DEMO_LOCALE") && !plainRowsJson.includes("GARAGE_DEMO"), "nessun contenuto in chiaro nel vault del nuovo account");
+
+  // 20f. Link email di conferma: consumeAuthRedirect legge il token, pulisce l'hash e gestisce gli errori
+  await freshDevice({ data: {}, garage: null, savedAt: "2025-01-01T00:00:00.000Z", attachments: [] }, false);
+  CS.clearMaterial();
+  CS.resetLocal();
+  lsMap.clear();
+  const redirectJwt = "eyJhbGciOiJIUzI1NiJ9." + Buffer.from(JSON.stringify({ sub: uidPhone, email: emailPhone, exp: Math.floor(Date.now() / 1000) + 3600 })).toString("base64url") + ".firma";
+  global.location = { origin: "https://fradeca.github.io", protocol: "https:", pathname: "/agent-office-test/vita-facile/", search: "", hash: "#access_token=" + redirectJwt + "&refresh_token=refresh-x&expires_in=3600&token_type=bearer" };
+  const redir = CS.consumeAuthRedirect();
+  assert(redir && redir.ok === true && redir.signedIn === true && CS.state().userId === uidPhone && CS.state().email === emailPhone, "consumeAuthRedirect attiva la sessione dal link email");
+  assert(global.location.hash === "", "hash di autenticazione rimosso dall'URL");
+  global.location.hash = "#error=access_denied&error_description=Link%20scaduto";
+  const redirErr = CS.consumeAuthRedirect();
+  assert(redirErr && redirErr.ok === false && /scaduto/i.test(redirErr.error), "consumeAuthRedirect segnala l'errore del link");
+  assert(global.location.hash === "", "hash di errore rimosso dall'URL");
+  delete global.location;
+  await CS.signOut({ localOnly: true });
+
+  // 20g. Sync automatica quando l'app torna in primo piano (focus / visibilitychange / pageshow)
+  await freshDevice({ data: {}, garage: null, savedAt: "2025-01-01T00:00:00.000Z", attachments: [] }, false);
+  const presLogin = await CS.accountLogin({ email: emailPhone, password: pwPhone, passphrase: passPhone, autoLock: 15, replaceLocal: true });
+  assert(presLogin.ok && presLogin.restored === true, "dispositivo pronto per test trigger di presenza");
+  await sleep(320);
+  await CS.syncNow();
+  assert((netEvents.window.focus || []).length > 0 && (netEvents.window.pageshow || []).length > 0 && (netEvents.document.visibilitychange || []).length > 0, "trigger di sync registrati su focus, pageshow e visibilitychange");
+  const presenceKey = itemKey(uidPhone, "archive", "main");
+  const revFocusBefore = backend.items.get(presenceKey).rev;
+  local.data.documents.push({ id: "doc-focus", title: "SYNC_SU_FOCUS" });
+  local.savedAt = new Date().toISOString();
+  fireNet("focus");
+  let focusSynced = false;
+  const tFocus = Date.now();
+  while (Date.now() - tFocus < 4000) {
+    if (backend.items.get(presenceKey).rev > revFocusBefore) { focusSynced = true; break; }
+    await sleep(50);
+  }
+  assert(focusSynced, "focus del dispositivo avvia la sincronizzazione automatica");
+  await sleep(120);
+  const revVisBefore = backend.items.get(presenceKey).rev;
+  local.data.documents.push({ id: "doc-vis", title: "SYNC_ALLA_VISIBILITA" });
+  local.savedAt = new Date().toISOString();
+  global.document.visibilityState = "visible";
+  fireNet("visibilitychange", "document");
+  let visSynced = false;
+  const tVis = Date.now();
+  while (Date.now() - tVis < 4000) {
+    if (backend.items.get(presenceKey).rev > revVisBefore) { visSynced = true; break; }
+    await sleep(50);
+  }
+  assert(visSynced, "ritorno visibile dell'app avvia la sincronizzazione automatica");
+  CS.setAutoSync(false);
+  await CS.signOut({ localOnly: true });
+  CS.clearMaterial();
+
+  const unifiedCloud = JSON.stringify({ vaults: Array.from(backend.vaults.values()), items: itemRows() });
+  ["CREATO_SUL_TELEFONO", "ALLEGATO_TELEFONO_SEGRETO", "DATI_LOCALI_DIVERSI", "ARCHIVIO_LOCALE_DIVERSO", "SYNC_SU_FOCUS", "SYNC_ALLA_VISIBILITA"].forEach((m) => {
+    assert(!unifiedCloud.includes(m), "account unificato: contenuto sensibile assente dal cloud: " + m);
+  });
+
+  console.log("OK sync cloud cifrata: envelope PBKDF2, cifratura client-side, RLS/schema, rev/conflitti, allegati, ripristino, refresh sessione, chiave segreta rifiutata, account unificato multi-dispositivo");
 })().catch((e) => {
   console.error("FAIL", e);
   process.exit(1);

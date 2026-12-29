@@ -90,7 +90,59 @@ function cleanup() {
   const out = { errors: [] };
   const check = (cond, msg) => { if (!cond) out.errors.push(msg); };
 
-  // 0. Tour di primo accesso: appare da solo, si sfoglia, si chiude e non riappare
+  // 0. Gate di primo avvio: schermata account unificata, form accesso/registrazione, poi «Continua senza account»
+  out.gate = await evalJs(`(async function(){
+    function W(ms){ return new Promise(function(r){ setTimeout(r, ms); }); }
+    var t0 = Date.now();
+    while (!document.getElementById('vfAccountScreen') && Date.now() - t0 < 6000) await W(100);
+    var screen = document.getElementById('vfAccountScreen');
+    function btnByText(root, re) {
+      return Array.prototype.slice.call((root || document).querySelectorAll('button')).filter(function(b){ return re.test(b.textContent || ''); })[0] || null;
+    }
+    var welcome = (screen && screen.innerText) || '';
+    var hasCreate = !!btnByText(screen, /Crea account/);
+    var hasLogin = !!btnByText(screen, /^\\s*Accedi\\s*$/);
+    var hasSkip = !!btnByText(screen, /Continua senza account/);
+    var freshBefore = localStorage.getItem('vitaFacile.v1') === null && localStorage.getItem('vitaFacile.security.v1') === null;
+    var createBtn = btnByText(screen, /Crea account/);
+    if (createBtn) createBtn.click();
+    await W(150);
+    var signupFields = ['accEmail','accPassword','accPassword2','accPassphrase','accPassphrase2','accAutoLock'].every(function(id){ return !!document.getElementById(id); });
+    var signupMode = (document.getElementById('vfAccountForm') || {}).dataset ? document.getElementById('vfAccountForm').dataset.mode : '';
+    // Validazione lato client: password diverse mostrano errore senza chiamare la rete
+    document.getElementById('accEmail').value = 'test@example.test';
+    document.getElementById('accPassword').value = 'password-account-1';
+    document.getElementById('accPassword2').value = 'password-diversa';
+    document.getElementById('accPassphrase').value = 'passphrase-archivio-1';
+    document.getElementById('accPassphrase2').value = 'passphrase-archivio-1';
+    document.getElementById('vfAccountForm').requestSubmit();
+    await W(120);
+    var mismatchErr = (document.getElementById('vfAccountErr') || {}).textContent || '';
+    var back1 = btnByText(screen, /Indietro/);
+    if (back1) back1.click();
+    await W(120);
+    var loginBtn = btnByText(document.getElementById('vfAccountScreen'), /^\\s*Accedi\\s*$/);
+    if (loginBtn) loginBtn.click();
+    await W(150);
+    var loginFields = ['accEmail','accPassword','accPassphrase','accAutoLock'].every(function(id){ return !!document.getElementById(id); }) && !document.getElementById('accPassword2');
+    var loginMode = (document.getElementById('vfAccountForm') || {}).dataset ? document.getElementById('vfAccountForm').dataset.mode : '';
+    var back2 = btnByText(document.getElementById('vfAccountScreen'), /Indietro/);
+    if (back2) back2.click();
+    await W(120);
+    var skipBtn = btnByText(document.getElementById('vfAccountScreen'), /Continua senza account/);
+    if (skipBtn) skipBtn.click();
+    t0 = Date.now();
+    while (document.getElementById('vfAccountScreen') && Date.now() - t0 < 4000) await W(80);
+    return {
+      shown: !!screen, welcome: welcome.slice(0, 200), hasCreate: hasCreate, hasLogin: hasLogin, hasSkip: hasSkip,
+      freshBefore: freshBefore, signupFields: signupFields, signupMode: signupMode,
+      mismatchErr: mismatchErr, loginFields: loginFields, loginMode: loginMode,
+      skipped: !document.getElementById('vfAccountScreen')
+    };
+  })()`, true);
+  check(out.gate && out.gate.shown && out.gate.hasCreate && out.gate.hasLogin && out.gate.hasSkip && out.gate.freshBefore && out.gate.signupFields && out.gate.signupMode === 'signup' && /non coincidono/i.test(out.gate.mismatchErr) && out.gate.loginFields && out.gate.loginMode === 'login' && out.gate.skipped, "welcome account gate failed: " + JSON.stringify(out.gate));
+
+  // 0b. Tour di primo accesso: appare da solo, si sfoglia, si chiude e non riappare
   out.tour = await evalJs(`(async function(){
     function W(ms){ return new Promise(function(r){ setTimeout(r, ms); }); }
     var t0 = Date.now();
@@ -173,6 +225,18 @@ function cleanup() {
   }; })()`, true);
   out.boot = boot;
   check(boot && boot.hasStore && boot.lock === false && boot.docs >= 0 && boot.sec.enabled === false, "initial boot wrong: " + JSON.stringify(boot));
+
+  // 1b. Pannello Profilo: sezione «Account VitaFacile» unificata
+  out.accountBox = await evalJs(`(async function(){
+    function W(ms){ return new Promise(function(r){ setTimeout(r, ms); }); }
+    VF.openProfile(); await W(150);
+    var box = document.getElementById('profileCloud');
+    var text = box ? box.innerText : '';
+    var buttons = box ? Array.prototype.slice.call(box.querySelectorAll('button')).map(function(b){ return (b.textContent || '').trim(); }) : [];
+    VF.closeModal(); await W(80);
+    return { hasBox: !!box, text: text.slice(0, 300), buttons: buttons };
+  })()`, true);
+  check(out.accountBox && out.accountBox.hasBox && /Account VitaFacile/.test(out.accountBox.text) && out.accountBox.buttons.some((b) => /Accedi/.test(b)) && out.accountBox.buttons.some((b) => /Crea account/.test(b)) && !out.accountBox.buttons.some((b) => /Recupera su nuovo dispositivo/.test(b)), "unified account profile box failed: " + JSON.stringify(out.accountBox));
 
   // 2. Attivazione cifratura da UI: passphrase corta rifiutata, chiave di recupero mostrata
   out.enable = await evalJs(`(async function(){

@@ -179,7 +179,11 @@
   }
 
   /* ---------- overlay di blocco ---------- */
+  function cloudAccountAvailable() {
+    try { return !!(VF.cloudSync && VF.cloudSync.state && VF.cloudSync.state().configured); } catch (e) { return false; }
+  }
   function lockBody(enc, recovery) {
+    var cloud = cloudAccountAvailable();
     return '<form class="lock-card" onsubmit="return VF.security.submitUnlock(event)" autocomplete="off">' +
       '<div class="lock-logo" aria-hidden="true">V</div>' +
       '<h2>VitaFacile è bloccata</h2>' +
@@ -188,6 +192,8 @@
       '<p class="lock-err" id="vfLockErr" hidden></p>' +
       '<button type="submit" class="btn btn-primary btn-block" id="vfLockBtn">' + UI.ico("unlock") + ' Sblocca</button>' +
       (recovery ? '<button type="button" class="btn btn-ghost btn-block" style="margin-top:8px" onclick="VF.security.showRecoveryUnlock()">' + UI.ico("key") + ' Usa chiave di recupero</button>' : "") +
+      (cloud ? '<button type="button" class="btn btn-ghost btn-block" style="margin-top:8px" onclick="VF.cloudOpenAccount({fromLock:true})">' + UI.ico("users") + ' Accedi con account VitaFacile</button>' +
+        '<p class="small mut" style="margin:8px 0 0">Hai già un account su un altro dispositivo? Accedi per scaricare i tuoi dati cifrati. I dati locali di questo dispositivo verranno sostituiti dopo conferma.</p>' : "") +
       (enc ? '<p class="small mut" style="margin:12px 0 0">' + (recovery ? "PIN dimenticato? Puoi usare la chiave di recupero salvata oppure un backup <strong>.vfbackup</strong>." : "PIN dimenticato? I dati cifrati non sono recuperabili senza PIN: usa un backup <strong>.vfbackup</strong> se ne hai uno.") + '</p>' : "") +
       '</form>';
   }
@@ -525,10 +531,13 @@
     state.lastActivity = Date.now();
     return { recoveryKey: null };
   }
-  /* Ripristino su un dispositivo pulito da un archivio cloud cifrato: usa la
-     stessa DEK (così le chiavi cloud restano valide) protetta dalla passphrase. */
-  async function setupRecoveredVault(dekRaw, pin, autoLock) {
-    if (isEnabled()) throw new Error("Su questo dispositivo è già attivo un archivio locale: esporta un backup o svuota i dati prima di recuperare dal cloud.");
+  /* Ripristino da un archivio cloud cifrato: usa la stessa DEK (così le chiavi
+     cloud restano valide) protetta dalla passphrase. Con opts.replace sostituisce
+     un archivio locale esistente (solo dopo conferma esplicita nell'app). */
+  async function setupRecoveredVault(dekRaw, pin, autoLock, opts) {
+    opts = opts || {};
+    var existed = isEnabled();
+    if (existed && !opts.replace) throw new Error("Su questo dispositivo è già attivo un archivio locale: esporta un backup o svuota i dati prima di recuperare dal cloud.");
     if (!dekRaw || dekRaw.length !== 32) throw new Error("Chiave archivio cloud non valida.");
     checkPinFormat(pin);
     var made = await buildConfigV3(pin, autoLock, dekRaw, {});
@@ -538,12 +547,23 @@
       applyKey(null);
       throw e;
     }
+    if (opts.replace || !existed) {
+      /* Rimuove l'eventuale archivio precedente (anche in chiaro) e gli snapshot
+         cifrati con la vecchia chiave: applyPayload riscriverà l'archivio con la DEK cloud. */
+      try {
+        if (VF.store && VF.store.forget) VF.store.forget();
+        try { localStorage.removeItem((VF.store && VF.store.LS_KEY) || "vitaFacile.v1"); } catch (e1) {}
+        try { localStorage.removeItem((VF.store && VF.store.LS_ENC) || "vitaFacile.archive.v1"); } catch (e2) {}
+        try { localStorage.removeItem((VF.store && VF.store.GARAGE_KEY) || "garageManagerPro.v1"); } catch (e3) {}
+        if (VF.store && VF.store.clearSnapshots) { try { await VF.store.clearSnapshots(); } catch (e4) {} }
+      } catch (e) {}
+    }
+    state.locked = false;
     applyKey(made.key);
     rememberCloudMaterial(dekRaw, pin);
-    state.locked = false;
     state.lastActivity = Date.now();
     hideLock();
-    return { recoveryKey: made.recoveryKey, key: made.key };
+    return { recoveryKey: made.recoveryKey, key: made.key, replaced: existed };
   }
   async function regenerateRecovery(currentPin) {
     var res = await authenticate(currentPin);
@@ -558,20 +578,55 @@
     writeCfg(null);
     clearThrottle();
     state.locked = false;
-    state.onUnlock = null;
     clearCloudMaterial();
     onCloudReset();
     applyKey(null);
     hideLock();
   }
-  function showRecoveryKey(code) {
-    if (!code || !UI.openModal) return;
+  /* Verifica una passphrase sull'archivio locale senza sbloccarlo/bloccarlo:
+     usata dall'accesso account per capire se la DEK cloud coincide con quella locale. */
+  async function verifyPassphrase(pin) {
+    var r = await authenticate(String(pin == null ? "" : pin));
+    if (!r.ok) return { ok: false, dekRaw: null };
+    return { ok: true, dekRaw: r.dekRaw ? new Uint8Array(r.dekRaw) : null };
+  }
+  /* Riprende l'app dopo un ripristino account eseguito dalla schermata di blocco. */
+  function resumeAfterRestore() {
+    state.locked = false;
+    state.lastActivity = Date.now();
+    hideLock();
+    var cb = state.onUnlock;
+    if (typeof cb === "function") { try { cb(); } catch (e) {} }
+  }
+  /* Accesso account dalla schermata di blocco con lo stesso archivio locale:
+     verifica la passphrase e applica la chiave locale (archivio + materiale cloud). */
+  async function resumeWithPassphrase(pin) {
+    var r = await authenticate(String(pin == null ? "" : pin));
+    if (!r.ok) throw new Error("Passphrase dell'archivio errata.");
+    clearThrottle();
+    applyKey(r.key);
+    if (r.dekRaw) rememberCloudMaterial(r.dekRaw, String(pin));
+    state.unlocking = false;
+    finishUnlock();
+    return true;
+  }
+  var recoveryDone = null;
+  function finishRecoveryKey() {
+    var cb = recoveryDone;
+    recoveryDone = null;
+    try { if (VF.closeModal) VF.closeModal(); } catch (e) {}
+    if (typeof cb === "function") { try { cb(); } catch (e) {} }
+    else if (typeof VF.openProfile === "function") VF.openProfile();
+  }
+  function showRecoveryKey(code, onDone) {
+    if (!code || !UI.openModal) { if (typeof onDone === "function") { try { onDone(); } catch (e) {} } return; }
+    recoveryDone = typeof onDone === "function" ? onDone : null;
     var body = '<div class="modal-body">' +
       '<p class="confirm-text">Salva questa <strong>chiave di recupero</strong> in un luogo sicuro, fuori dal dispositivo. È l\'unico modo per riaprire l\'archivio se dimentichi la passphrase. Chi la possiede può accedere ai tuoi dati.</p>' +
       '<div class="recovery-code" id="vfRecoveryCode">' + U.esc(code) + '</div>' +
       '<div class="settings-actions"><button type="button" class="btn btn-ghost btn-sm" onclick="VF.security.copyRecovery()">' + UI.ico("copy") + ' Copia chiave</button></div>' +
       '<p class="small mut">Non verrà mostrata di nuovo. Puoi generarne una nuova dal profilo in qualsiasi momento.</p></div>' +
-      '<div class="modal-foot"><button type="button" class="btn btn-primary" onclick="VF.closeModal(); if (VF.openProfile) VF.openProfile();">Ho salvato la chiave</button></div>';
+      '<div class="modal-foot"><button type="button" class="btn btn-primary" onclick="VF.security.finishRecoveryKey()">Ho salvato la chiave</button></div>';
     UI.openModal("Chiave di recupero", "Salvala ora, non verrà mostrata di nuovo", body, "", { wide: true });
   }
   function copyRecovery() {
@@ -689,9 +744,11 @@
     lock: lock, lockNow: lockNow, submitUnlock: submitUnlock, submitRecovery: submitRecovery,
     showRecoveryUnlock: showRecoveryUnlock, showPinUnlock: showPinUnlock,
     enable: enable, changePin: changePin, upgradeArchive: upgradeArchive, disable: disable, reset: reset,
+    verifyPassphrase: verifyPassphrase, resumeAfterRestore: resumeAfterRestore,
+    resumeWithPassphrase: resumeWithPassphrase,
     setupRecoveredVault: setupRecoveredVault,
     recoverWithKey: recoverWithKey, regenerateRecovery: regenerateRecovery,
-    copyRecovery: copyRecovery, showRecoveryKey: showRecoveryKey,
+    copyRecovery: copyRecovery, showRecoveryKey: showRecoveryKey, finishRecoveryKey: finishRecoveryKey,
     openSetPin: openSetPin, openChangePin: openChangePin, openDisablePin: openDisablePin,
     openRegenerateRecovery: openRegenerateRecovery
   };

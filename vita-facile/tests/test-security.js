@@ -40,6 +40,7 @@ global.VF.store = {
   rekeyArchive() { calls.push(["rekey"]); return Promise.resolve(); },
   disableArchive() { calls.push(["disable"]); return Promise.resolve(); },
   forget() { calls.push(["forget"]); },
+  clearSnapshots() { calls.push(["clearSnapshots"]); return Promise.resolve(); },
   flush() { return Promise.resolve(); }
 };
 
@@ -184,5 +185,27 @@ async function rejects(p, m) { let r = false; try { await p; } catch (e) { r = t
   S.submitRecovery({ preventDefault() {} });
   assert(/Troppi tentativi/.test(elems.vfLockErr.textContent), "tentativo bloccato durante il periodo di attesa");
 
-  console.log("OK sicurezza: v3 DEK/KEK, recovery key, rotazione, cambio passphrase senza rekey, disable, legacy, upgrade, migrazione v2, throttling persistente");
+  // 10. Ripristino cloud: sostituzione archivio locale solo con opts.replace esplicito
+  const newDek = C.random(32);
+  await rejects(S.setupRecoveredVault(newDek, "nuova-frase-10", 15), "ripristino rifiutato se esiste già un archivio locale senza replace");
+  localStorage.setItem("vitaFacile.v1", JSON.stringify({ demo: true }));
+  localStorage.setItem("vitaFacile.archive.v1", JSON.stringify({ old: true }));
+  localStorage.setItem("garageManagerPro.v1", JSON.stringify({ vecchio: true }));
+  calls.length = 0;
+  const rec = await S.setupRecoveredVault(newDek, "nuova-frase-10", 15, { replace: true });
+  assert(rec && rec.recoveryKey && rec.replaced === true, "ripristino con replace restituisce recovery key e segnala sostituzione");
+  assert(calls.some((x) => x[0] === "forget") && calls.some((x) => x[0] === "clearSnapshots"), "replace rimuove archivio precedente e snapshot");
+  assert(localStorage.getItem("vitaFacile.v1") === null && localStorage.getItem("vitaFacile.archive.v1") === null && localStorage.getItem("garageManagerPro.v1") === null, "replace elimina copie locali e archivio precedenti");
+  const vp = await S.verifyPassphrase("nuova-frase-10");
+  assert(vp.ok && Buffer.from(vp.dekRaw).toString("hex") === Buffer.from(newDek).toString("hex"), "verifyPassphrase restituisce la nuova DEK senza sbloccare");
+  const vpBad = await S.verifyPassphrase("sbagliata-10");
+  assert(!vpBad.ok && vpBad.dekRaw === null, "verifyPassphrase rifiuta passphrase errata");
+
+  // 11. resumeWithPassphrase: accesso account dalla schermata di blocco
+  unlockCount = 0;
+  await S.resumeWithPassphrase("nuova-frase-10");
+  assert(unlockCount === 1 && S.isLocked() === false, "resumeWithPassphrase sblocca e invoca il callback di avvio");
+  await rejects(S.resumeWithPassphrase("sbagliata-10"), "resumeWithPassphrase rifiuta passphrase errata");
+
+  console.log("OK sicurezza: v3 DEK/KEK, recovery key, rotazione, cambio passphrase senza rekey, disable, legacy, upgrade, migrazione v2, throttling persistente, replace ripristino e resumeWithPassphrase");
 })().catch((e) => { console.error("FAIL", e); process.exit(1); });

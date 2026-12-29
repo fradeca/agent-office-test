@@ -33,7 +33,7 @@ assert(ids.join(",") === "welcome,dashboard,nav,lavoro,documenti,assistente,prof
   "Buste paga lette per te",
   "Documenti sempre in ordine",
   "Chiedi pure, in italiano",
-  "Profilo, backup e cifratura",
+  "Profilo, account, backup e cifratura",
   "Inizia a usare VitaFacile"
 ].forEach((title) => assert(tour.includes(title), "titolo passo presente: " + title));
 [
@@ -70,7 +70,7 @@ assert(/autoStart/.test(tour) && /function autoStart/.test(tour), "autoStart def
 assert(/readSeen\(\)/.test(tour), "autoStart rispetta lo stato gia visto");
 
 // 7. PWA: asset in cache e nuova versione cache
-assert(/CACHE = "vitafacile-v19"/.test(sw), "cache service worker aggiornata a v19");
+assert(/CACHE = "vitafacile-v20"/.test(sw), "cache service worker aggiornata a v20");
 assert(/"js\/tour\.js"/.test(sw), "tour.js incluso negli ASSETS del service worker");
 
 // 8. Documentazione
